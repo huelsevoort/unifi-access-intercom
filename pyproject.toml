@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "unifi-access-intercom"
+dynamic = ["version"]
+description = "Async, typed client for the UniFi Access developer API, focused on the Intercom G3 Access chain"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = ["aiohttp>=3.10"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Framework :: AsyncIO",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/huelsevoort/unifi-access-intercom"
+Issues = "https://github.com/huelsevoort/unifi-access-intercom/issues"
+
+[dependency-groups]
+dev = ["mypy>=1.10", "pytest>=8", "pytest-asyncio>=1.0", "pytest-cov>=6", "ruff>=0.8"]
+
+[tool.hatch.version]
+path = "src/unifi_access_intercom/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/unifi_access_intercom"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = ["COM812", "CPY001", "D203", "D213"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN401", "D", "PLR2004", "S101"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+addopts = "--cov=unifi_access_intercom --cov-branch --cov-report=term-missing --cov-fail-under=100"
