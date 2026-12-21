@@ -108,7 +108,9 @@ def test_names_tolerate_junk() -> None:
     assert call_target_names(hits) == {}
 
 
-async def test_get_system_logs_pages_until_short_page() -> None:
+async def test_get_system_logs_pages_until_short_page(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     full = {"code": "SUCCESS", "data": {"hits": [{"_id": str(i)} for i in range(2)]}}
     session = FakeSession(default=(200, full))
     client = make(session)
@@ -128,6 +130,7 @@ async def test_get_system_logs_pages_until_short_page() -> None:
     assert [c[2]["params"] for c in session.calls] == [
         {"page_num": n, "page_size": 2} for n in (1, 2, 3)
     ]
+    assert "stopped after 3 pages" in caplog.text
 
 
 async def test_get_system_logs_stops_on_short_page_and_odd_data() -> None:

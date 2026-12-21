@@ -14,6 +14,7 @@ from unifi_access_intercom import (
     DoorbellIncoming,
     DoorUnlockDelivery,
     RingOutcome,
+    UnifiAccessApiError,
     WebhookDelivery,
     WebhookEndpoint,
     parse_webhook,
@@ -126,6 +127,7 @@ def test_signature_valid() -> None:
         "",
         "garbage",
         "t=abc,v1=00",
+        "t=\u00b2,v1=00",
         "t=1000",
         "v1=00",
     ],
@@ -213,3 +215,10 @@ def test_parse_tolerates_missing_fields() -> None:
     unlock = parse_webhook(b'{"event": "access.door.unlock", "data": {"actor": 1}}')
     assert isinstance(unlock, DoorUnlockDelivery)
     assert unlock.actor_type is None
+
+
+@pytest.mark.parametrize("data", [None, {}, []])
+async def test_create_endpoint_without_answer(data: object) -> None:
+    session = FakeSession(default=(200, {"code": "SUCCESS", "data": data}))
+    with pytest.raises(UnifiAccessApiError):
+        await make(session).create_webhook("Home Assistant", URL)
