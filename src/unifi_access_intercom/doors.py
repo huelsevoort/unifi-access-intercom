@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from .models import parse_yes_no
+from .times import from_seconds
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 
 class LockRuleType(StrEnum):
@@ -48,12 +52,10 @@ class LockRule:
         if raw_type:
             with contextlib.suppress(ValueError):
                 rule_type = LockRuleType(raw_type)
-        ended = raw.get("ended_time")
         return cls(
             type=rule_type,
-            ended_at=datetime.fromtimestamp(ended, UTC)
-            if isinstance(ended, int) and not isinstance(ended, bool) and ended > 0
-            else None,
+            # 0 when there is none.
+            ended_at=from_seconds(raw.get("ended_time") or None),
             raw_type=raw_type or None,
         )
 

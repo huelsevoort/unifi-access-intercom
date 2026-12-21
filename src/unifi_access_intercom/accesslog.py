@@ -12,11 +12,14 @@ access attempts and are left out.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .logpoll import UNLOCK_LOG_TYPE, _is_missed
+from .times import from_milliseconds
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 REMOTE_PROVIDER = "REMOTE_THROUGH_UAH"
 
@@ -130,7 +133,6 @@ def parse_access_log(hit: object) -> AccessLogEntry | None:
             door_id = door_id or _str_or_none(target.get("id"))
         elif target.get("type") == "activities_resource":
             capture_id = capture_id or _str_or_none(target.get("id"))
-    published = event.get("published")
     return AccessLogEntry(
         log_id=log_id,
         door_id=door_id,
@@ -141,7 +143,5 @@ def parse_access_log(hit: object) -> AccessLogEntry | None:
         actor_name=_str_or_none(actor.get("display_name")),
         credential_provider=provider,
         capture_id=capture_id,
-        published=datetime.fromtimestamp(published / 1000, UTC)
-        if isinstance(published, int) and not isinstance(published, bool)
-        else None,
+        published=from_milliseconds(event.get("published")),
     )

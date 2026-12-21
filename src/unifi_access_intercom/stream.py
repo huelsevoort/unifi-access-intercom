@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, NoReturn
 
@@ -56,6 +57,11 @@ class EventStream:
         self._sleep = sleep
         self._connected: bool | None = None
         self._delay = initial_delay
+        # For diagnostics: connections made, frames received, unreadable ones.
+        self.connects = 0
+        self.frames = 0
+        self.unreadable = 0
+        self.last_frame_at: datetime | None = None
 
     @property
     def connected(self) -> bool | None:
@@ -108,7 +114,10 @@ class EventStream:
                 _LOGGER.debug("WebSocket receive failed: %r", err)
                 return
             if message.type is aiohttp.WSMsgType.TEXT:
+                self.frames += 1
+                self.last_frame_at = datetime.now(UTC)
                 if not self._connected:
+                    self.connects += 1
                     self._delay = self._initial_delay
                     self._set_connected(value=True)
                 self._dispatch(message.data)
@@ -122,9 +131,18 @@ class EventStream:
                 return
 
     def _dispatch(self, text: str) -> None:
-        event = parse_event(text)
+        try:
+            event = parse_event(text)
+        except Exception:
+            # Most of a frame is undocumented; one odd frame must not cost the
+            # connection. The frame can hold names, so it is not logged.
+            self.unreadable += 1
+            if self.unreadable == 1:
+                _LOGGER.exception("Could not read an event frame, skipping these")
+            return
         if event is None:
             return
+        _LOGGER.debug("Event %s", event.name)
         try:
             self._on_event(event)
         except Exception:

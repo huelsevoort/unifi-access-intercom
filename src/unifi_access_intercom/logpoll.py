@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from .directory import RING_LOG_TYPE, ring_directory_targets
+from .times import from_milliseconds
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -66,10 +67,7 @@ def _target_id(targets: object, *types: str) -> str | None:
 
 
 def _published(event: dict[str, Any]) -> datetime | None:
-    value = event.get("published")
-    if isinstance(value, int) and not isinstance(value, bool):
-        return datetime.fromtimestamp(value / 1000, UTC)
-    return None
+    return from_milliseconds(event.get("published"))
 
 
 def _is_missed(event: dict[str, Any]) -> bool:
