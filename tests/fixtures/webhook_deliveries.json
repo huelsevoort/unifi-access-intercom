@@ -1,0 +1,249 @@
+{
+  "incoming": {
+    "event": "access.doorbell.incoming",
+    "event_object_id": "intercom0000000000000ccf2",
+    "data": {
+      "location": {
+        "id": "door000000000000000947d",
+        "location_type": "door",
+        "name": "Front Door",
+        "up_id": "floor0000000000000001",
+        "extras": {
+          "door_thumbnail": "/preview/camera_intercom0000000000000ccf2_door000000000000000947d_1766312929.jpg",
+          "door_thumbnail_last_update": 1766312929
+        },
+        "device_ids": [
+          "intercom0000000000000ccf2",
+          "hub00000000000000004bd9"
+        ]
+      },
+      "device": {
+        "name": "UA G3 Intercom ccf2",
+        "alias": "Front Door",
+        "id": "intercom0000000000000ccf2",
+        "ip": "192.0.2.102",
+        "mac": "00:00:5e:00:53:01",
+        "online": true,
+        "adopting": false,
+        "device_type": "UA-G3-Intercom",
+        "connected_hub_id": "hub00000000000000004bd9",
+        "location_id": "door000000000000000947d",
+        "firmware": "v1.12.16",
+        "version": "v1.12.16",
+        "guid": "guid-0001",
+        "start_time": 1766000000,
+        "hw_type": "",
+        "revision": 0,
+        "cap": null,
+        "category": [
+          "intercom"
+        ]
+      },
+      "actor": null,
+      "object": {
+        "directory_id": "directory00000000000000a1",
+        "directory_name": "1 Entry A",
+        "request_id": "request000000000000000001"
+      }
+    }
+  },
+  "completed_missed": {
+    "event": "access.doorbell.completed",
+    "event_object_id": "intercom0000000000000ccf2",
+    "data": {
+      "location": {
+        "id": "door000000000000000947d",
+        "location_type": "door",
+        "name": "Front Door",
+        "up_id": "floor0000000000000001",
+        "extras": {
+          "door_thumbnail": "/preview/camera_intercom0000000000000ccf2_door000000000000000947d_1766312929.jpg",
+          "door_thumbnail_last_update": 1766312929
+        },
+        "device_ids": [
+          "intercom0000000000000ccf2",
+          "hub00000000000000004bd9"
+        ]
+      },
+      "device": {
+        "name": "UA G3 Intercom ccf2",
+        "alias": "Front Door",
+        "id": "intercom0000000000000ccf2",
+        "ip": "192.0.2.102",
+        "mac": "00:00:5e:00:53:01",
+        "online": true,
+        "adopting": false,
+        "device_type": "UA-G3-Intercom",
+        "connected_hub_id": "hub00000000000000004bd9",
+        "location_id": "door000000000000000947d",
+        "firmware": "v1.12.16",
+        "version": "v1.12.16",
+        "guid": "guid-0001",
+        "start_time": 1766000000,
+        "hw_type": "",
+        "revision": 0,
+        "cap": null,
+        "category": [
+          "intercom"
+        ]
+      },
+      "actor": null,
+      "object": {
+        "host_device_mac": "",
+        "reason_code": 105,
+        "request_id": "request000000000000000001"
+      }
+    }
+  },
+  "completed_answered": {
+    "event": "access.doorbell.completed",
+    "event_object_id": "intercom0000000000000ccf2",
+    "data": {
+      "location": {
+        "id": "door000000000000000947d",
+        "location_type": "door",
+        "name": "Front Door",
+        "up_id": "floor0000000000000001",
+        "extras": {
+          "door_thumbnail": "/preview/camera_intercom0000000000000ccf2_door000000000000000947d_1766312929.jpg",
+          "door_thumbnail_last_update": 1766312929
+        },
+        "device_ids": [
+          "intercom0000000000000ccf2",
+          "hub00000000000000004bd9"
+        ]
+      },
+      "device": {
+        "name": "UA G3 Intercom ccf2",
+        "alias": "Front Door",
+        "id": "intercom0000000000000ccf2",
+        "ip": "192.0.2.102",
+        "mac": "00:00:5e:00:53:01",
+        "online": true,
+        "adopting": false,
+        "device_type": "UA-G3-Intercom",
+        "connected_hub_id": "hub00000000000000004bd9",
+        "location_id": "door000000000000000947d",
+        "firmware": "v1.12.16",
+        "version": "v1.12.16",
+        "guid": "guid-0001",
+        "start_time": 1766000000,
+        "hw_type": "",
+        "revision": 0,
+        "cap": null,
+        "category": [
+          "intercom"
+        ]
+      },
+      "actor": null,
+      "object": {
+        "host_device_mac": "",
+        "reason_code": 400,
+        "request_id": "request000000000000000001"
+      }
+    }
+  },
+  "completed_unknown": {
+    "event": "access.doorbell.completed",
+    "event_object_id": "intercom0000000000000ccf2",
+    "data": {
+      "location": {
+        "id": "door000000000000000947d",
+        "location_type": "door",
+        "name": "Front Door",
+        "up_id": "floor0000000000000001",
+        "extras": {
+          "door_thumbnail": "/preview/camera_intercom0000000000000ccf2_door000000000000000947d_1766312929.jpg",
+          "door_thumbnail_last_update": 1766312929
+        },
+        "device_ids": [
+          "intercom0000000000000ccf2",
+          "hub00000000000000004bd9"
+        ]
+      },
+      "device": {
+        "name": "UA G3 Intercom ccf2",
+        "alias": "Front Door",
+        "id": "intercom0000000000000ccf2",
+        "ip": "192.0.2.102",
+        "mac": "00:00:5e:00:53:01",
+        "online": true,
+        "adopting": false,
+        "device_type": "UA-G3-Intercom",
+        "connected_hub_id": "hub00000000000000004bd9",
+        "location_id": "door000000000000000947d",
+        "firmware": "v1.12.16",
+        "version": "v1.12.16",
+        "guid": "guid-0001",
+        "start_time": 1766000000,
+        "hw_type": "",
+        "revision": 0,
+        "cap": null,
+        "category": [
+          "intercom"
+        ]
+      },
+      "actor": null,
+      "object": {
+        "host_device_mac": "",
+        "reason_code": 108,
+        "request_id": "request000000000000000001"
+      }
+    }
+  },
+  "door_unlock": {
+    "event": "access.door.unlock",
+    "event_object_id": "hub00000000000000004bd9",
+    "data": {
+      "location": {
+        "id": "door000000000000000947d",
+        "location_type": "door",
+        "name": "Front Door",
+        "up_id": "floor0000000000000001",
+        "extras": {
+          "door_thumbnail": "/preview/camera_intercom0000000000000ccf2_door000000000000000947d_1766312929.jpg",
+          "door_thumbnail_last_update": 1766312929
+        },
+        "device_ids": [
+          "intercom0000000000000ccf2",
+          "hub00000000000000004bd9"
+        ]
+      },
+      "device": {
+        "name": "UA Hub Door Mini 4bd9",
+        "alias": "Front Door",
+        "id": "hub00000000000000004bd9",
+        "ip": "192.0.2.102",
+        "mac": "00:00:5e:00:53:01",
+        "online": true,
+        "adopting": false,
+        "device_type": "UA-Hub-Door-Mini",
+        "connected_hub_id": "",
+        "location_id": "door000000000000000947d",
+        "firmware": "v1.12.16",
+        "version": "v1.12.16",
+        "guid": "guid-0001",
+        "start_time": 1766000000,
+        "hw_type": "",
+        "revision": 0,
+        "cap": null,
+        "category": [
+          "hub"
+        ]
+      },
+      "actor": {
+        "id": "viewer000000000000005a13",
+        "name": "Viewer A",
+        "type": "viewer"
+      },
+      "object": {
+        "authentication_type": "REMOTE_THROUGH_UAH",
+        "policy_id": "",
+        "policy_name": "",
+        "reader_id": "",
+        "result": "Access Granted",
+        "time": 1766312935
+      }
+    }
+  }
+}

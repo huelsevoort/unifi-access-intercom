@@ -17,6 +17,7 @@ from .exceptions import (
     UnifiAccessPermissionError,
 )
 from .models import Topology
+from .webhooks import RING_WEBHOOK_EVENTS, WebhookEndpoint
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -191,6 +192,46 @@ class UnifiAccessClient:
     async def get_call_target_names(self, *, since: datetime) -> dict[str, str]:
         """Name the Call targets rung since a time, from the system log."""
         return call_target_names(await self.get_system_logs(since=since))
+
+    async def list_webhooks(self) -> list[WebhookEndpoint]:
+        """List the controller's webhook endpoints, secrets included."""
+        data = await self.request("GET", "/webhooks/endpoints")
+        return [
+            WebhookEndpoint.from_api(item)
+            for item in (data if isinstance(data, list) else [])
+            if isinstance(item, dict) and "id" in item
+        ]
+
+    async def create_webhook(
+        self,
+        name: str,
+        endpoint: str,
+        *,
+        events: tuple[str, ...] = RING_WEBHOOK_EVENTS,
+    ) -> WebhookEndpoint:
+        """Register a webhook endpoint; the answer carries its secret."""
+        body = {"name": name, "endpoint": endpoint, "events": list(events)}
+        data = await self.request("POST", "/webhooks/endpoints", json=body)
+        return WebhookEndpoint.from_api(data)
+
+    async def update_webhook(
+        self,
+        webhook_id: str,
+        name: str,
+        endpoint: str,
+        *,
+        events: tuple[str, ...] = RING_WEBHOOK_EVENTS,
+    ) -> WebhookEndpoint:
+        """Point an existing endpoint at a new URL or event list."""
+        body = {"name": name, "endpoint": endpoint, "events": list(events)}
+        data = await self.request("PUT", f"/webhooks/endpoints/{webhook_id}", json=body)
+        if isinstance(data, dict) and "id" in data:
+            return WebhookEndpoint.from_api(data)
+        return WebhookEndpoint(webhook_id, name, endpoint, events)
+
+    async def delete_webhook(self, webhook_id: str) -> None:
+        """Remove a webhook endpoint from the controller."""
+        await self.request("DELETE", f"/webhooks/endpoints/{webhook_id}")
 
     async def missing_permissions(self) -> set[Permission]:
         """Probe each scope with a read and return those the token lacks.
