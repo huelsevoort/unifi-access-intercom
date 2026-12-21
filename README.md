@@ -8,6 +8,8 @@ Status: pre-alpha. Available so far:
 - `UnifiAccessClient.get_topology()`: joins `GET /devices` (a list of lists per location) and `GET /doors` into a `Topology` of Intercoms, Hubs, Intercom Viewers and Doors; unknown device types are kept as `DeviceKind.UNKNOWN` and still show up in `Topology.devices_at(door)`.
 - `UnifiAccessClient.get_static(path)`: downloads a static resource from `GET /system/static/…`, such as a Door's `thumbnail_path` (`Door.thumbnail_updated_at` says when it changed); error envelopes raise like any other call.
 - `UnifiAccessClient.missing_permissions()`: probes one read per token scope.
+- `EventStream`: keeps the notification WebSocket (`/devices/notifications`) open, reconnects with capped exponential backoff (1 s doubling to 60 s, reset after a good connection), treats 30 s without a frame as a dead link, and reports connection changes once each. `parse_event()` turns frames into typed events (`DeviceUpdate`, `LocationUpdate`, `SettingUpdate`, `RemoteUnlock`, `LogAdded`, `RemoteView`, `RemoteViewChange`), skips the `Hello` heartbeat, and passes unknown events through as `AccessEvent` with the raw frame. A rejected token stops the stream with `UnifiAccessAuthenticationError` / `UnifiAccessPermissionError`.
+- `Topology.with_online()` applies a pushed online change.
 - `parse_yes_no()` for the API's `"yes"`/`"no"` settings.
 
 ## Development

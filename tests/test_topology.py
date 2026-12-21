@@ -153,3 +153,23 @@ def test_devices_at_door_includes_unknown_types() -> None:
         "hub00000000000000004bd9",
         "uahub",
     ]
+
+
+def test_with_online_changes_one_device() -> None:
+    topology = Topology.from_api(devices(), doors())
+    viewer = "viewer0000000000000059dc"
+    updated = topology.with_online(viewer, is_online=True)
+    assert {v.id: v.is_online for v in updated.viewers} == {
+        "viewer000000000000005a13": True,
+        viewer: True,
+    }
+    assert updated.intercoms == topology.intercoms
+    assert updated.doors == topology.doors
+    hub = topology.hubs[0].id
+    assert topology.with_online(hub, is_online=False).hubs[0].is_online is False
+
+
+def test_with_online_unchanged_returns_same_topology() -> None:
+    topology = Topology.from_api(devices(), doors())
+    assert topology.with_online("unknown", is_online=True) is topology
+    assert topology.with_online(INTERCOM, is_online=True) is topology
