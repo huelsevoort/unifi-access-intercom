@@ -18,6 +18,7 @@ from typing import Any
 from .accesslog import AccessLogEntry, parse_access_log
 from .directory import CallTarget, parse_call_targets
 from .models import parse_yes_no
+from .visitors import AccessMethods
 
 HEARTBEAT = "Hello"
 
@@ -60,6 +61,7 @@ class DeviceUpdate(AccessEvent):
     alias: str | None
     location_id: str | None
     call_targets: tuple[CallTarget, ...] | None = None
+    access_methods: AccessMethods | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +137,9 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
         alias=_str_or_none(data.get("alias")),
         location_id=_str_or_none(data.get("location_id")),
         call_targets=parse_call_targets(data.get("extensions")),
+        access_methods=AccessMethods.from_api(methods)
+        if isinstance(methods := data.get("access_method"), dict)
+        else None,
     )
 
 

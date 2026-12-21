@@ -31,6 +31,7 @@ from .exceptions import (
 from .logpoll import LogMissedCall, LogRing, SystemLogPoller, parse_ring_log
 from .models import Device, DeviceKind, Door, Topology, parse_yes_no
 from .stream import EventStream
+from .visitors import AccessMethods, Visitor
 from .webhooks import (
     RING_WEBHOOK_EVENTS,
     SIGNATURE_HEADER,
@@ -53,6 +54,7 @@ __all__ = [
     "AccessEvent",
     "AccessLogEntry",
     "AccessMethod",
+    "AccessMethods",
     "AccessResult",
     "CallTarget",
     "Device",
@@ -84,6 +86,7 @@ __all__ = [
     "UnifiAccessConnectionError",
     "UnifiAccessError",
     "UnifiAccessPermissionError",
+    "Visitor",
     "WebhookDelivery",
     "WebhookEndpoint",
     "__version__",

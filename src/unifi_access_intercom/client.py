@@ -18,6 +18,7 @@ from .exceptions import (
     UnifiAccessPermissionError,
 )
 from .models import Topology
+from .visitors import AccessMethods, Visitor
 from .webhooks import RING_WEBHOOK_EVENTS, WebhookEndpoint
 
 if TYPE_CHECKING:
@@ -196,6 +197,83 @@ class UnifiAccessClient:
             "/doors/settings/emergency",
             json={"evacuation": status.evacuation, "lockdown": status.lockdown},
         )
+
+    async def create_visitor(  # noqa: PLR0913
+        self,
+        first_name: str,
+        last_name: str,
+        *,
+        start: datetime,
+        end: datetime,
+        door_ids: list[str],
+        visit_reason: str = "Others",
+    ) -> Visitor:
+        """Create a visitor allowed through the given Doors between two times.
+
+        The controller groups the Doors into an automatic door group.
+        """
+        if end <= start:
+            msg = "A visitor's end must be after its start"
+            raise ValueError(msg)
+        body = {
+            "first_name": first_name,
+            "last_name": last_name,
+            "start_time": int(start.timestamp()),
+            "end_time": int(end.timestamp()),
+            "visit_reason": visit_reason,
+            "resources": [{"id": door_id, "type": "door"} for door_id in door_ids],
+        }
+        data = await self.request("POST", "/visitors", json=body)
+        if not isinstance(data, dict) or "id" not in data:
+            code, msg = "SUCCESS", f"No visitor in answer: {data!r}"
+            raise UnifiAccessApiError(code, msg)
+        return Visitor.from_api(data)
+
+    async def generate_pin(self) -> str:
+        """Let the controller generate a free PIN of the site's PIN length."""
+        data = await self.request("POST", "/credentials/pin_codes")
+        if isinstance(data, int) and not isinstance(data, bool):
+            data = str(data)
+        if not isinstance(data, str) or not data:
+            code, msg = "SUCCESS", "No PIN in answer"
+            raise UnifiAccessApiError(code, msg)
+        return data
+
+    async def assign_pin(self, visitor_id: str, pin: str) -> None:
+        """Give a visitor a PIN (the API only ever returns its hash)."""
+        await self.request(
+            "PUT", f"/visitors/{visitor_id}/pin_codes", json={"pin_code": pin}
+        )
+
+    async def assign_qr(self, visitor_id: str) -> None:
+        """Give a visitor a QR code (Access 3.3.10 or newer)."""
+        await self.request("PUT", f"/visitors/{visitor_id}/qr_codes")
+
+    async def download_qr(self, visitor_id: str) -> bytes:
+        """Download a visitor's QR code image."""
+        path = f"/credentials/qr_codes/download/{visitor_id}"
+        body = await self._send("GET", path, json_body=False)
+        if isinstance(body, bytes):
+            return body
+        _unwrap(path, body)
+        code, msg = "SUCCESS", f"No QR code image at {path}"
+        raise UnifiAccessApiError(code, msg)
+
+    async def cancel_visitor(self, visitor_id: str) -> None:
+        """Cancel a visitor; the record stays on the controller."""
+        await self.request("DELETE", f"/visitors/{visitor_id}")
+
+    async def delete_visitor(self, visitor_id: str) -> None:
+        """Delete a visitor for good."""
+        await self.request(
+            "DELETE", f"/visitors/{visitor_id}", params={"is_force": "true"}
+        )
+
+    async def get_access_methods(self, device_id: str) -> AccessMethods:
+        """Read which access methods are enabled on a device (never changed)."""
+        data = await self.request("GET", f"/devices/{device_id}/settings")
+        raw = data.get("access_methods") if isinstance(data, dict) else None
+        return AccessMethods.from_api(raw)
 
     async def get_system_logs(
         self,
