@@ -2,7 +2,12 @@
 
 Async, typed Python client for the official UniFi Access developer API, focused on the Intercom G3 and its Access chain (Intercom, Intercom Viewer, Doors). Built for the Home Assistant integration `unifi_access_intercom` (huelsevoort/access-intercom-homeassistant).
 
-Status: pre-alpha, no API surface yet.
+Status: pre-alpha. Available so far:
+
+- `UnifiAccessClient.request()`: the response envelope's `code` decides success (the API reports errors as HTTP 200), with distinct `UnifiAccessAuthenticationError` (bad token) and `UnifiAccessPermissionError` (token lacks a scope).
+- `UnifiAccessClient.get_topology()`: joins `GET /devices` (a list of lists per location) and `GET /doors` into a `Topology` of Intercoms, Hubs, Intercom Viewers and Doors; unknown device types are kept as `DeviceKind.UNKNOWN` and still show up in `Topology.devices_at(door)`.
+- `UnifiAccessClient.missing_permissions()`: probes one read per token scope.
+- `parse_yes_no()` for the API's `"yes"`/`"no"` settings.
 
 ## Development
 
