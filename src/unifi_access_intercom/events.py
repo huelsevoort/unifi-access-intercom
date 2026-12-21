@@ -15,6 +15,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from .accesslog import AccessLogEntry, parse_access_log
 from .directory import CallTarget, parse_call_targets
 
 HEARTBEAT = "Hello"
@@ -91,9 +92,13 @@ class RemoteUnlock(AccessEvent):
 
 @dataclass(frozen=True, slots=True)
 class LogAdded(AccessEvent):
-    """``access.logs.add``: a new system log entry, e.g. ``access.door.unlock``."""
+    """``access.logs.add``: a new system log entry, e.g. ``access.door.unlock``.
+
+    ``access`` is set for Door access attempts (not for missed Rings).
+    """
 
     log_type: str | None
+    access: AccessLogEntry | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +158,11 @@ def _remote_unlock(base: dict[str, Any]) -> RemoteUnlock:
 
 def _log_added(base: dict[str, Any]) -> LogAdded:
     event = _mapping(_mapping(base["data"].get("_source")).get("event"))
-    return LogAdded(**base, log_type=_str_or_none(event.get("type")))
+    return LogAdded(
+        **base,
+        log_type=_str_or_none(event.get("type")),
+        access=parse_access_log(base["data"]),
+    )
 
 
 def _remote_view(base: dict[str, Any]) -> RemoteView:

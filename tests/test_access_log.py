@@ -1,0 +1,135 @@
+"""Door access entries from ``access.logs.add`` and the system log."""
+
+import json
+from typing import Any
+
+import pytest
+
+from unifi_access_intercom import (
+    AccessMethod,
+    AccessResult,
+    LogAdded,
+    parse_access_log,
+    parse_event,
+)
+
+from .conftest import FIXTURES
+
+DOOR = "door000000000000000947d"
+FRAMES = {
+    json.loads(line)["data"]["_id"]: line
+    for line in (FIXTURES / "ws_access_logs.jsonl").read_text().splitlines()
+}
+
+
+def frame(log_id: str) -> LogAdded:
+    event = parse_event(FRAMES[log_id])
+    assert isinstance(event, LogAdded)
+    return event
+
+
+@pytest.mark.parametrize(
+    ("log_id", "method", "actor_type"),
+    [
+        ("log-viewer", AccessMethod.VIEWER, "intercom"),
+        ("log-app", AccessMethod.APP, "user"),
+        ("log-pin", AccessMethod.PIN, "visitor"),
+        ("log-touch", AccessMethod.TOUCH_PASS, "user"),
+    ],
+)
+def test_recorded_unlocks(log_id: str, method: AccessMethod, actor_type: str) -> None:
+    access = frame(log_id).access
+    assert access is not None
+    assert access.log_id == log_id
+    assert access.door_id == DOOR
+    assert access.method is method
+    assert access.result is AccessResult.GRANTED
+    assert access.actor_type == actor_type
+
+
+def test_capture_and_published() -> None:
+    pin = frame("log-pin").access
+    assert pin is not None
+    assert pin.capture_id == "capture0000000000000002"
+    assert pin.credential_provider == "PIN_CODE"
+    assert pin.actor_name == "Guest One"
+    viewer = frame("log-viewer").access
+    assert viewer is not None
+    assert viewer.published is not None
+    assert viewer.capture_id is None
+
+
+def test_missed_ring_is_not_access() -> None:
+    event = frame("log-missed")
+    assert event.log_type == "access.door.unlock"
+    assert event.access is None
+
+
+@pytest.mark.parametrize(
+    ("provider", "actor", "method"),
+    [
+        ("NFC", "user", AccessMethod.NFC),
+        ("QR_CODE", "visitor", AccessMethod.QR),
+        ("FACE", "user", AccessMethod.FACE),
+        ("REMOTE_THROUGH_UAH", "viewer", AccessMethod.VIEWER),
+        ("REMOTE_THROUGH_UAH", "api", AccessMethod.REMOTE),
+        ("REMOTE_THROUGH_UAH", None, AccessMethod.REMOTE),
+        ("SOMETHING_NEW", "user", AccessMethod.OTHER),
+        (None, None, AccessMethod.OTHER),
+    ],
+)
+def test_method_mapping(
+    provider: str | None, actor: str | None, method: AccessMethod
+) -> None:
+    hit: dict[str, Any] = {
+        "_id": "x",
+        "_source": {
+            "event": {"type": "access.door.unlock", "result": "BLOCKED"},
+            "actor": {"type": actor},
+            "authentication": {"credential_provider": provider},
+        },
+    }
+    access = parse_access_log(hit)
+    assert access is not None
+    assert access.method is method
+    assert access.result is AccessResult.BLOCKED
+    assert access.door_id is None
+
+
+@pytest.mark.parametrize(
+    "hit",
+    [
+        None,
+        {},
+        {"_id": "x", "_source": {"event": {"type": "access.remotecall.request"}}},
+        {"_source": {"event": {"type": "access.door.unlock"}}},
+    ],
+)
+def test_not_access(hit: Any) -> None:
+    assert parse_access_log(hit) is None
+
+
+def test_odd_fields() -> None:
+    access = parse_access_log(
+        {
+            "_id": "x",
+            "_source": {
+                "event": {"type": "access.door.unlock", "result": 1, "published": "x"},
+                "target": [
+                    None,
+                    {"type": "door", "id": "d1"},
+                    {"type": "door", "id": "d2"},
+                ],
+            },
+        }
+    )
+    assert access is not None
+    assert access.result is AccessResult.UNKNOWN
+    assert access.published is None
+    assert access.door_id == "d1"
+
+
+def test_log_added_without_unlock_has_no_access() -> None:
+    event = parse_event(json.dumps({"event": "access.logs.add", "data": {}}))
+    assert isinstance(event, LogAdded)
+    assert event.access is None

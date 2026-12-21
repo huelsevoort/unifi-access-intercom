@@ -1,5 +1,6 @@
 """Async, typed client for the UniFi Access developer API."""
 
+from .accesslog import AccessLogEntry, AccessMethod, AccessResult, parse_access_log
 from .client import DEFAULT_PORT, Permission, UnifiAccessClient
 from .directory import (
     CallTarget,
@@ -49,6 +50,9 @@ __all__ = [
     "RING_WEBHOOK_EVENTS",
     "SIGNATURE_HEADER",
     "AccessEvent",
+    "AccessLogEntry",
+    "AccessMethod",
+    "AccessResult",
     "CallTarget",
     "Device",
     "DeviceKind",
@@ -80,6 +84,7 @@ __all__ = [
     "WebhookEndpoint",
     "__version__",
     "call_target_names",
+    "parse_access_log",
     "parse_call_targets",
     "parse_event",
     "parse_ring_log",
