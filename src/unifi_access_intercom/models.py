@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
@@ -153,6 +153,31 @@ class Topology:
             hubs=of(DeviceKind.HUB),
             unknown_devices=of(DeviceKind.UNKNOWN),
             doors=tuple(Door.from_api(raw) for raw in _objects_with_id(doors)),
+        )
+
+    def with_online(self, device_id: str, *, is_online: bool) -> Topology:
+        """Return a copy with one device's online state changed.
+
+        Unknown ids return the Topology unchanged (the same object).
+        """
+
+        def update(devices: tuple[Device, ...]) -> tuple[Device, ...]:
+            return tuple(
+                replace(d, is_online=is_online) if d.id == device_id else d
+                for d in devices
+            )
+
+        if all(
+            d.id != device_id or d.is_online is is_online
+            for d in (*self.intercoms, *self.viewers, *self.hubs, *self.unknown_devices)
+        ):
+            return self
+        return replace(
+            self,
+            intercoms=update(self.intercoms),
+            viewers=update(self.viewers),
+            hubs=update(self.hubs),
+            unknown_devices=update(self.unknown_devices),
         )
 
     def doors_of(self, device: Device) -> tuple[Door, ...]:

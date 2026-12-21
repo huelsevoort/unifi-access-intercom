@@ -1,0 +1,188 @@
+"""Typed events from the controller's notification WebSocket.
+
+Only the event names and the fields below are relied on; everything else is
+undocumented and may change with a firmware update, so every field is
+optional and the raw frame is always kept. Ids come from ``data``, never
+from ``event_object_id``: in v2 events and ``remote_unlock`` that is another
+object. v2 updates can be partial, so a missing field means "unchanged".
+
+Shapes checked against the 2026-12-21 capture (Access 4.3.26).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from typing import Any
+
+HEARTBEAT = "Hello"
+
+
+def _mapping(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _str_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _bool_or_none(value: object) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+@dataclass(frozen=True, slots=True)
+class AccessEvent:
+    """Any event; unknown event names arrive as this base type."""
+
+    name: str
+    object_id: str | None
+    data: dict[str, Any]
+    raw: dict[str, Any] = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceUpdate(AccessEvent):
+    """``access.data.device.update`` / ``access.data.v2.device.update``.
+
+    The v1 form carries the full device object, including the Intercom's
+    ``extensions[]`` (Call targets); the v2 form carries settings such as
+    ``access_method``.
+    """
+
+    device_id: str | None
+    is_online: bool | None
+    device_name: str | None
+    alias: str | None
+    location_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class LocationUpdate(AccessEvent):
+    """``access.data.location.update`` / ``access.data.v2.location.update``.
+
+    v1 has ``unique_id`` and ``extras.door_thumbnail``; v2 has ``id`` and
+    ``thumbnail.url``.
+    """
+
+    location_id: str | None
+    location_name: str | None
+    thumbnail_path: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SettingUpdate(AccessEvent):
+    """``access.data.setting.update``: site settings such as ``pin_code_length``."""
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteUnlock(AccessEvent):
+    """``access.data.device.remote_unlock``: a Door was unlocked remotely."""
+
+    door_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class LogAdded(AccessEvent):
+    """``access.logs.add``: a new system log entry, e.g. ``access.door.unlock``."""
+
+    log_type: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteView(AccessEvent):
+    """``access.remote_view``: a Ring that reached an app user (not every Ring)."""
+
+    request_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class RemoteViewChange(AccessEvent):
+    """``access.remote_view.change``: the outcome of a ``remote_view``."""
+
+    request_id: str | None
+    reason_code: int | None
+
+
+def _device_update(base: dict[str, Any]) -> DeviceUpdate:
+    data = base["data"]
+    online = data.get("online", data.get("is_online"))
+    return DeviceUpdate(
+        **base,
+        device_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
+        is_online=_bool_or_none(online),
+        device_name=_str_or_none(data.get("name")),
+        alias=_str_or_none(data.get("alias")),
+        location_id=_str_or_none(data.get("location_id")),
+    )
+
+
+def _location_update(base: dict[str, Any]) -> LocationUpdate:
+    data = base["data"]
+    return LocationUpdate(
+        **base,
+        location_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
+        location_name=_str_or_none(data.get("name")),
+        thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail"))
+        or _str_or_none(_mapping(data.get("thumbnail")).get("url")),
+    )
+
+
+def _remote_unlock(base: dict[str, Any]) -> RemoteUnlock:
+    data = base["data"]
+    # ``event_object_id`` is the hub here, not the Door.
+    return RemoteUnlock(**base, door_id=_str_or_none(data.get("unique_id")))
+
+
+def _log_added(base: dict[str, Any]) -> LogAdded:
+    event = _mapping(_mapping(base["data"].get("_source")).get("event"))
+    return LogAdded(**base, log_type=_str_or_none(event.get("type")))
+
+
+def _remote_view(base: dict[str, Any]) -> RemoteView:
+    return RemoteView(**base, request_id=_str_or_none(base["data"].get("request_id")))
+
+
+def _remote_view_change(base: dict[str, Any]) -> RemoteViewChange:
+    data = base["data"]
+    code = data.get("reason_code")
+    return RemoteViewChange(
+        **base,
+        request_id=_str_or_none(data.get("remote_call_request_id"))
+        or _str_or_none(data.get("request_id")),
+        reason_code=code
+        if isinstance(code, int) and not isinstance(code, bool)
+        else None,
+    )
+
+
+_PARSERS = {
+    "access.data.device.update": _device_update,
+    "access.data.v2.device.update": _device_update,
+    "access.data.location.update": _location_update,
+    "access.data.v2.location.update": _location_update,
+    "access.data.setting.update": lambda base: SettingUpdate(**base),
+    "access.data.device.remote_unlock": _remote_unlock,
+    "access.logs.add": _log_added,
+    "access.remote_view": _remote_view,
+    "access.remote_view.change": _remote_view_change,
+}
+
+
+def parse_event(text: str) -> AccessEvent | None:
+    """Parse one text frame; ``None`` for the ``Hello`` heartbeat and junk."""
+    if text.strip() == HEARTBEAT:
+        return None
+    try:
+        raw = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(raw, dict) or not isinstance(name := raw.get("event"), str):
+        return None
+    base: dict[str, Any] = {
+        "name": name,
+        "object_id": _str_or_none(raw.get("event_object_id")),
+        "data": _mapping(raw.get("data")),
+        "raw": raw,
+    }
+    parser = _PARSERS.get(name)
+    return parser(base) if parser else AccessEvent(**base)

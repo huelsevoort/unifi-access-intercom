@@ -19,6 +19,7 @@ from .models import Topology
 
 DEFAULT_PORT = 12445
 API_PREFIX = "/api/v1/developer"
+NOTIFICATIONS_PATH = "/devices/notifications"
 
 _AUTH_CODES = frozenset({"CODE_AUTH_FAILED", "CODE_ACCESS_TOKEN_INVALID"})
 _PERMISSION_CODES = frozenset({"CODE_UNAUTHORIZED", "CODE_OPERATION_FORBIDDEN"})
@@ -68,6 +69,7 @@ class UnifiAccessClient:
         """Set up the client; no request is made here."""
         self._session = session
         self._base_url = f"https://{host}:{port}{API_PREFIX}"
+        self._ws_url = f"wss://{host}:{port}{API_PREFIX}{NOTIFICATIONS_PATH}"
         self._headers = {"Authorization": f"Bearer {api_token}"}
         self._ssl = verify_ssl
 
@@ -100,6 +102,12 @@ class UnifiAccessClient:
         if code in _PERMISSION_CODES:
             raise UnifiAccessPermissionError(code, message)
         raise UnifiAccessApiError(code, message)
+
+    async def ws_connect(self) -> aiohttp.ClientWebSocketResponse:
+        """Open the notification WebSocket; ``EventStream`` wraps this."""
+        return await self._session.ws_connect(
+            self._ws_url, headers=self._headers, ssl=self._ssl
+        )
 
     async def get_topology(self) -> Topology:
         """Read devices and Doors and join them into the Access chain."""
