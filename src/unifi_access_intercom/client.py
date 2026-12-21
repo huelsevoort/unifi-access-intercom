@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from enum import StrEnum
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,8 @@ from .exceptions import (
 from .models import Topology
 from .visitors import AccessMethods, Visitor
 from .webhooks import RING_WEBHOOK_EVENTS, WebhookEndpoint
+
+_LOGGER = logging.getLogger(__package__)
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -287,7 +290,8 @@ class UnifiAccessClient:
         """Read system log hits, newest first, page by page.
 
         ``topic: "all"`` is undocumented but works (Access 4.3.26). Paging
-        stops at the first short page or after ``max_pages``.
+        stops at the first short page or after ``max_pages``; stopping on a
+        full page logs a warning, because the oldest hits are then missing.
         """
         body: dict[str, Any] = {"topic": topic}
         if since is not None:
@@ -307,6 +311,13 @@ class UnifiAccessClient:
             hits.extend(item for item in items if isinstance(item, dict))
             if len(items) < page_size:
                 break
+        else:
+            _LOGGER.warning(
+                "System log read stopped after %s pages of %s; older hits in "
+                "the window were not read",
+                max_pages,
+                page_size,
+            )
         return hits
 
     async def get_call_target_names(self, *, since: datetime) -> dict[str, str]:
@@ -332,6 +343,9 @@ class UnifiAccessClient:
         """Register a webhook endpoint; the answer carries its secret."""
         body = {"name": name, "endpoint": endpoint, "events": list(events)}
         data = await self.request("POST", "/webhooks/endpoints", json=body)
+        if not (isinstance(data, dict) and "id" in data):
+            code, msg = "SUCCESS", "Webhook answer without an endpoint"
+            raise UnifiAccessApiError(code, msg)
         return WebhookEndpoint.from_api(data)
 
     async def update_webhook(
