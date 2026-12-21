@@ -138,3 +138,15 @@ def test_non_list_payloads_give_empty_topology() -> None:
     topology = Topology.from_api(None, {"unexpected": "object"})
     assert topology.intercoms == ()
     assert topology.doors == ()
+
+
+def test_devices_at_door_includes_unknown_types() -> None:
+    raw = devices()
+    raw.append([{"id": "uahub", "type": "UA-Hub", "location_id": DOOR}])
+    topology = Topology.from_api(raw, doors())
+    (door,) = topology.doors
+    assert [d.id for d in topology.devices_at(door)] == [
+        INTERCOM,
+        "hub00000000000000004bd9",
+        "uahub",
+    ]

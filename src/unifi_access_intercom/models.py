@@ -159,6 +159,14 @@ class Topology:
         """Return the Doors a device is mounted at."""
         return tuple(door for door in self.doors if door.id == device.location_id)
 
+    def devices_at(self, door: Door) -> tuple[Device, ...]:
+        """Return every device mounted at a Door, including unknown types."""
+        return tuple(
+            device
+            for device in (*self.intercoms, *self.hubs, *self.unknown_devices)
+            if device.location_id == door.id
+        )
+
     def intercom_of(self, door: Door) -> Device | None:
         """Return the Intercom mounted at a Door, if any."""
         return next((i for i in self.intercoms if i.location_id == door.id), None)
