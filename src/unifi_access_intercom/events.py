@@ -2,7 +2,11 @@
 
 Only the event names and the fields below are relied on; everything else is
 undocumented and may change with a firmware update, so every field is
-optional and the raw frame is always kept.
+optional and the raw frame is always kept. Ids come from ``data``, never
+from ``event_object_id``: in v2 events and ``remote_unlock`` that is another
+object. v2 updates can be partial, so a missing field means "unchanged".
+
+Shapes checked against the 2026-12-21 capture (Access 4.3.26).
 """
 
 from __future__ import annotations
@@ -54,7 +58,11 @@ class DeviceUpdate(AccessEvent):
 
 @dataclass(frozen=True, slots=True)
 class LocationUpdate(AccessEvent):
-    """``access.data.location.update`` / ``access.data.v2.location.update``."""
+    """``access.data.location.update`` / ``access.data.v2.location.update``.
+
+    v1 has ``unique_id`` and ``extras.door_thumbnail``; v2 has ``id`` and
+    ``thumbnail.url``.
+    """
 
     location_id: str | None
     location_name: str | None
@@ -100,9 +108,7 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
     online = data.get("online", data.get("is_online"))
     return DeviceUpdate(
         **base,
-        device_id=_str_or_none(data.get("unique_id"))
-        or _str_or_none(data.get("id"))
-        or base["object_id"],
+        device_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
         is_online=_bool_or_none(online),
         device_name=_str_or_none(data.get("name")),
         alias=_str_or_none(data.get("alias")),
@@ -114,17 +120,17 @@ def _location_update(base: dict[str, Any]) -> LocationUpdate:
     data = base["data"]
     return LocationUpdate(
         **base,
-        location_id=_str_or_none(data.get("id")) or base["object_id"],
+        location_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
         location_name=_str_or_none(data.get("name")),
-        thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail")),
+        thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail"))
+        or _str_or_none(_mapping(data.get("thumbnail")).get("url")),
     )
 
 
 def _remote_unlock(base: dict[str, Any]) -> RemoteUnlock:
     data = base["data"]
-    return RemoteUnlock(
-        **base, door_id=_str_or_none(data.get("unique_id")) or base["object_id"]
-    )
+    # ``event_object_id`` is the hub here, not the Door.
+    return RemoteUnlock(**base, door_id=_str_or_none(data.get("unique_id")))
 
 
 def _log_added(base: dict[str, Any]) -> LogAdded:

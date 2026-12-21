@@ -42,8 +42,10 @@ def test_device_update() -> None:
 def test_v2_device_update() -> None:
     event = parse_event(frame("access.data.v2.device.update"))
     assert isinstance(event, DeviceUpdate)
+    # v2: the id is in data, event_object_id is something else.
     assert event.device_id == "viewer0000000000000059dc"
     assert event.is_online is False
+    assert event.alias == "Viewer B"
 
 
 @pytest.mark.parametrize(
@@ -63,7 +65,8 @@ def test_location_update_thumbnail() -> None:
     assert event.thumbnail_path.startswith("/preview/")
     v2 = parse_event(frame("access.data.v2.location.update"))
     assert isinstance(v2, LocationUpdate)
-    assert v2.thumbnail_path is None
+    assert v2.thumbnail_path is not None
+    assert v2.thumbnail_path.endswith("1766300060.jpg")
 
 
 def test_setting_update() -> None:
@@ -140,16 +143,30 @@ def test_missing_fields_default_to_none() -> None:
     assert change.request_id is None
 
 
-def test_device_id_falls_back_to_object_id() -> None:
+def test_ids_never_come_from_event_object_id() -> None:
+    for name in (
+        "access.data.v2.device.update",
+        "access.data.v2.location.update",
+        "access.data.device.remote_unlock",
+    ):
+        event = parse_event(
+            json.dumps({"event": name, "event_object_id": "other", "data": {}})
+        )
+        assert event is not None
+        assert event.object_id == "other"
+        assert "other" not in {
+            getattr(event, a, None) for a in ("device_id", "location_id", "door_id")
+        }
+
+
+def test_v1_online_flag() -> None:
     event = parse_event(
         json.dumps(
             {
                 "event": "access.data.device.update",
-                "event_object_id": "abc",
-                "data": {"is_online": True},
+                "data": {"unique_id": "a", "is_online": False},
             }
         )
     )
     assert isinstance(event, DeviceUpdate)
-    assert event.device_id == "abc"
-    assert event.is_online is True
+    assert event.is_online is False
