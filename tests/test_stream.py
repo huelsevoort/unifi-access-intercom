@@ -75,6 +75,54 @@ async def test_reconnects_with_capped_exponential_backoff() -> None:
     assert rec.connection == [False]
 
 
+async def test_socket_dropped_before_any_frame_keeps_backing_off() -> None:
+    session = FakeSession(
+        websockets=[FakeWebSocket([]), FakeWebSocket([]), FakeWebSocket([])]
+    )
+    rec = Recorder()
+    await run_until_exhausted(stream(session, rec, initial_delay=1, max_delay=10))
+    assert rec.sleeps == [1, 2, 4]
+    assert rec.connection == [False]
+    assert all(ws.closed for ws in session.websockets_used)
+
+
+async def test_close_errors_are_ignored() -> None:
+    ws = FakeWebSocket([DEVICE_UPDATE])
+    ws.close_error = RuntimeError("already gone")
+    session = FakeSession(websockets=[ws])
+    rec = Recorder()
+    await run_until_exhausted(stream(session, rec))
+    assert rec.connection == [True, False]
+
+
+async def test_connection_callback_error_is_contained(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def on_connection(_: bool) -> None:  # noqa: FBT001
+        raise RuntimeError
+
+    session = FakeSession(websockets=[FakeWebSocket([DEVICE_UPDATE])])
+    rec = Recorder()
+    with caplog.at_level(logging.ERROR):
+        await run_until_exhausted(
+            EventStream(
+                make(session),
+                rec.on_event,
+                on_connection=on_connection,
+                sleep=rec.sleep,
+            )
+        )
+    assert len(rec.events) == 1
+    assert "connection callback" in caplog.text
+
+
+async def test_connect_os_error_retries() -> None:
+    session = FakeSession(websockets=[OSError("unreachable")])
+    rec = Recorder()
+    await run_until_exhausted(stream(session, rec))
+    assert rec.sleeps == [1.0]
+
+
 async def test_backoff_resets_after_a_good_connection() -> None:
     down = aiohttp.ClientConnectionError("down")
     session = FakeSession(
@@ -90,7 +138,7 @@ async def test_backoff_resets_after_a_good_connection() -> None:
 async def test_receive_error_reconnects() -> None:
     session = FakeSession(
         websockets=[
-            FakeWebSocket([aiohttp.ClientConnectionError("reset")]),
+            FakeWebSocket(["Hello", aiohttp.ClientConnectionError("reset")]),
             FakeWebSocket([DEVICE_UPDATE]),
         ]
     )
@@ -101,10 +149,10 @@ async def test_receive_error_reconnects() -> None:
 
 
 async def test_silent_connection_counts_as_dropped() -> None:
-    session = FakeSession(websockets=[FakeWebSocket([TimeoutError()])])
+    session = FakeSession(websockets=[FakeWebSocket(["Hello", TimeoutError()])])
     rec = Recorder()
     await run_until_exhausted(stream(session, rec, idle_timeout=30))
-    assert session.websockets_used[0].receive_timeouts == [30]
+    assert session.websockets_used[0].receive_timeouts == [30, 30]
     assert session.websockets_used[0].closed
     assert rec.connection == [True, False]
 
@@ -118,7 +166,10 @@ async def test_silent_connection_counts_as_dropped() -> None:
 )
 async def test_close_or_error_reconnects(message: aiohttp.WSMessage) -> None:
     session = FakeSession(
-        websockets=[FakeWebSocket([message]), FakeWebSocket([DEVICE_UPDATE])]
+        websockets=[
+            FakeWebSocket(["Hello", message]),
+            FakeWebSocket([DEVICE_UPDATE]),
+        ]
     )
     rec = Recorder()
     await run_until_exhausted(stream(session, rec))

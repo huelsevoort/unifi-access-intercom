@@ -54,6 +54,7 @@ class FakeWebSocket:
         self.frames = list(frames)
         self.block = block
         self.closed = False
+        self.close_error: BaseException | None = None
         self.receive_timeouts: list[float | None] = []
 
     async def receive(
@@ -74,6 +75,8 @@ class FakeWebSocket:
 
     async def close(self) -> bool:
         self.closed = True
+        if self.close_error is not None:
+            raise self.close_error
         return True
 
 

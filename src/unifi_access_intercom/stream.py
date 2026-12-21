@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from http import HTTPStatus
 from typing import TYPE_CHECKING, NoReturn
@@ -54,6 +55,7 @@ class EventStream:
         self._idle_timeout = idle_timeout
         self._sleep = sleep
         self._connected: bool | None = None
+        self._delay = initial_delay
 
     @property
     def connected(self) -> bool | None:
@@ -63,11 +65,15 @@ class EventStream:
     async def run(self) -> NoReturn:
         """Connect and dispatch until cancelled.
 
+        A connection counts as up, and the backoff starts over, only once
+        its first text frame (usually the ``Hello`` heartbeat) arrives, so a
+        controller that accepts and drops sockets at once still backs off.
+
         Raises ``UnifiAccessAuthenticationError`` or
         ``UnifiAccessPermissionError`` when the controller rejects the token;
         every other failure is retried.
         """
-        delay = self._initial_delay
+        self._delay = self._initial_delay
         while True:
             try:
                 ws = await self._client.ws_connect()
@@ -79,18 +85,17 @@ class EventStream:
                     self._set_connected(value=False)
                     raise UnifiAccessPermissionError(str(err.status)) from err
                 _LOGGER.debug("WebSocket handshake failed: %s", err)
-            except (aiohttp.ClientError, TimeoutError) as err:
-                _LOGGER.debug("WebSocket connect failed: %s", err)
+            except (aiohttp.ClientError, OSError) as err:
+                _LOGGER.debug("WebSocket connect failed: %r", err)
             else:
-                delay = self._initial_delay
-                self._set_connected(value=True)
                 try:
                     await self._listen(ws)
                 finally:
-                    await ws.close()
+                    with contextlib.suppress(Exception):
+                        await ws.close()
             self._set_connected(value=False)
-            await self._sleep(delay)
-            delay = min(delay * 2, self._max_delay)
+            await self._sleep(self._delay)
+            self._delay = min(self._delay * 2, self._max_delay)
 
     async def _listen(self, ws: aiohttp.ClientWebSocketResponse) -> None:
         while True:
@@ -99,10 +104,13 @@ class EventStream:
             except TimeoutError:
                 _LOGGER.debug("No frame for %s s, reconnecting", self._idle_timeout)
                 return
-            except aiohttp.ClientError as err:
-                _LOGGER.debug("WebSocket receive failed: %s", err)
+            except (aiohttp.ClientError, OSError) as err:
+                _LOGGER.debug("WebSocket receive failed: %r", err)
                 return
             if message.type is aiohttp.WSMsgType.TEXT:
+                if not self._connected:
+                    self._delay = self._initial_delay
+                    self._set_connected(value=True)
                 self._dispatch(message.data)
             elif message.type in {
                 aiohttp.WSMsgType.CLOSE,
@@ -126,5 +134,9 @@ class EventStream:
         if self._connected is value:
             return
         self._connected = value
-        if self._on_connection is not None:
+        if self._on_connection is None:
+            return
+        try:
             self._on_connection(value)
+        except Exception:
+            _LOGGER.exception("Error in connection callback")

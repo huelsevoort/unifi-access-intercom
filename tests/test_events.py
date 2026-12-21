@@ -33,6 +33,9 @@ def test_device_update() -> None:
     assert event.name == "access.data.device.update"
     assert event.device_id == "intercom0000000000000ccf2"
     assert event.is_online is True
+    assert event.device_name == "UA G3 Intercom ccf2"
+    assert event.alias == "Front Door"
+    assert event.location_id == "door000000000000000947d"
     assert event.data["extensions"][0]["extension_name"] == "intercom_pair"
 
 
@@ -50,6 +53,7 @@ def test_location_update(name: str) -> None:
     event = parse_event(frame(name))
     assert isinstance(event, LocationUpdate)
     assert event.location_id == "door000000000000000947d"
+    assert event.location_name == "Front Door"
 
 
 def test_location_update_thumbnail() -> None:
@@ -126,6 +130,7 @@ def test_missing_fields_default_to_none() -> None:
     assert isinstance(device, DeviceUpdate)
     assert device.device_id is None
     assert device.is_online is None
+    assert device.device_name is device.alias is device.location_id is None
     assert device.data == {}
     change = parse_event(
         json.dumps({"event": "access.remote_view.change", "data": {"reason_code": "x"}})

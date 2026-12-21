@@ -47,6 +47,9 @@ class DeviceUpdate(AccessEvent):
 
     device_id: str | None
     is_online: bool | None
+    device_name: str | None
+    alias: str | None
+    location_id: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,7 @@ class LocationUpdate(AccessEvent):
     """``access.data.location.update`` / ``access.data.v2.location.update``."""
 
     location_id: str | None
+    location_name: str | None
     thumbnail_path: str | None
 
 
@@ -100,6 +104,9 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
         or _str_or_none(data.get("id"))
         or base["object_id"],
         is_online=_bool_or_none(online),
+        device_name=_str_or_none(data.get("name")),
+        alias=_str_or_none(data.get("alias")),
+        location_id=_str_or_none(data.get("location_id")),
     )
 
 
@@ -108,6 +115,7 @@ def _location_update(base: dict[str, Any]) -> LocationUpdate:
     return LocationUpdate(
         **base,
         location_id=_str_or_none(data.get("id")) or base["object_id"],
+        location_name=_str_or_none(data.get("name")),
         thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail")),
     )
 
