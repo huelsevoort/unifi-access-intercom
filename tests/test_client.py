@@ -1,60 +1,19 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Any, cast
-
 import aiohttp
 import pytest
 
 from unifi_access_intercom import (
+    Permission,
+    UnifiAccessApiError,
     UnifiAccessAuthenticationError,
-    UnifiAccessClient,
     UnifiAccessConnectionError,
+    UnifiAccessPermissionError,
 )
 
-
-class FakeResponse:
-    def __init__(self, status: int, body: object) -> None:
-        self.status = status
-        self._body = body
-
-    def raise_for_status(self) -> None:
-        if self.status >= 400:
-            raise aiohttp.ClientError(str(self.status))
-
-    async def json(self) -> object:
-        return self._body
-
-
-class FakeSession:
-    """Stands in for aiohttp.ClientSession and records each call."""
-
-    def __init__(
-        self, status: int = 200, body: object = None, exc: BaseException | None = None
-    ) -> None:
-        self.status, self.body, self.exc = status, body, exc
-        self.calls: list[tuple[str, str, dict[str, Any]]] = []
-
-    @asynccontextmanager
-    async def request(
-        self, method: str, url: str, **kwargs: Any
-    ) -> AsyncIterator[FakeResponse]:
-        self.calls.append((method, url, kwargs))
-        if self.exc is not None:
-            raise self.exc
-        yield FakeResponse(self.status, self.body)
-
-
-def make(session: FakeSession) -> UnifiAccessClient:
-    return UnifiAccessClient(
-        cast("aiohttp.ClientSession", session),
-        "console.local",
-        "token",
-        verify_ssl=False,
-    )
+from .conftest import FakeSession, Reply, make
 
 
 async def test_returns_data() -> None:
-    session = FakeSession(body={"code": "SUCCESS", "data": [{"id": "a"}]})
+    session = FakeSession(default=(200, {"code": "SUCCESS", "data": [{"id": "a"}]}))
     assert await make(session).request("GET", "/devices") == [{"id": "a"}]
     method, url, kwargs = session.calls[0]
     assert (method, url) == (
@@ -65,21 +24,85 @@ async def test_returns_data() -> None:
     assert kwargs["ssl"] is False
 
 
-async def test_unauthorized() -> None:
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (401, None),
+        (200, {"code": "CODE_AUTH_FAILED", "msg": "auth failed"}),
+        (200, {"code": "CODE_ACCESS_TOKEN_INVALID", "msg": "token invalid"}),
+    ],
+)
+async def test_auth_error(reply: Reply) -> None:
     with pytest.raises(UnifiAccessAuthenticationError):
-        await make(FakeSession(status=401)).request("GET", "/devices")
+        await make(FakeSession(default=reply)).request("GET", "/devices")
 
 
 @pytest.mark.parametrize(
-    "session",
+    "reply",
     [
-        FakeSession(status=500),
-        FakeSession(exc=aiohttp.ClientConnectionError("down")),
-        FakeSession(exc=TimeoutError()),
-        FakeSession(body={"code": "CODE_PARAMS_INVALID", "msg": "bad"}),
-        FakeSession(body=["not", "a", "dict"]),
+        (403, None),
+        (200, {"code": "CODE_UNAUTHORIZED", "msg": "no permission"}),
+        (200, {"code": "CODE_OPERATION_FORBIDDEN", "msg": "forbidden"}),
     ],
 )
-async def test_errors(session: FakeSession) -> None:
-    with pytest.raises(UnifiAccessConnectionError):
+async def test_permission_error(reply: Reply) -> None:
+    with pytest.raises(UnifiAccessPermissionError):
+        await make(FakeSession(default=reply)).request("GET", "/devices")
+
+
+async def test_api_error_in_http_200_carries_code() -> None:
+    session = FakeSession(default=(200, {"code": "CODE_PARAMS_INVALID", "msg": "bad"}))
+    with pytest.raises(UnifiAccessApiError) as err:
         await make(session).request("GET", "/devices")
+    assert err.value.code == "CODE_PARAMS_INVALID"
+    assert "bad" in str(err.value)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        (500, None),
+        aiohttp.ClientConnectionError("down"),
+        TimeoutError(),
+        (200, ["not", "a", "dict"]),
+    ],
+)
+async def test_connection_errors(reply: Reply) -> None:
+    with pytest.raises(UnifiAccessConnectionError):
+        await make(FakeSession(default=reply)).request("GET", "/devices")
+
+
+async def test_missing_permissions_none() -> None:
+    session = FakeSession()
+    assert await make(session).missing_permissions() == set()
+    probed = {
+        (method, url.split("/developer", 1)[1]) for method, url, _ in session.calls
+    }
+    assert probed == {
+        ("GET", "/devices"),
+        ("GET", "/doors"),
+        ("GET", "/users"),
+        ("GET", "/visitors"),
+        ("GET", "/webhooks/endpoints"),
+        ("POST", "/system/logs"),
+    }
+
+
+async def test_missing_permissions_reports_each_forbidden_scope() -> None:
+    forbidden = (200, {"code": "CODE_UNAUTHORIZED", "msg": "no permission"})
+    session = FakeSession(
+        {
+            ("POST", "/system/logs"): forbidden,
+            ("GET", "/webhooks/endpoints"): (403, None),
+        }
+    )
+    assert await make(session).missing_permissions() == {
+        Permission.SYSTEM_LOG,
+        Permission.WEBHOOKS,
+    }
+
+
+async def test_missing_permissions_propagates_other_errors() -> None:
+    session = FakeSession({("GET", "/users"): (401, None)})
+    with pytest.raises(UnifiAccessAuthenticationError):
+        await make(session).missing_permissions()
