@@ -11,6 +11,7 @@ from unifi_access_intercom import (
     EventStream,
     UnifiAccessAuthenticationError,
     UnifiAccessPermissionError,
+    parse_event,
 )
 
 from .conftest import FakeSession, FakeWebSocket, make
@@ -263,3 +264,46 @@ async def test_connected_property() -> None:
     assert s.connected is None
     await run_until_exhausted(s)
     assert s.connected is False
+
+
+async def test_silent_handshake_is_given_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A controller that restarts may accept the connection and say nothing."""
+    monkeypatch.setattr("unifi_access_intercom.client.WS_CONNECT_TIMEOUT", 0.01)
+
+    class SilentOnce(FakeSession):
+        async def ws_connect(self, url: str, **kwargs: Any) -> FakeWebSocket:
+            if not self.ws_calls:
+                self.ws_calls.append((url, kwargs))
+                await asyncio.Event().wait()
+            return await super().ws_connect(url, **kwargs)
+
+    session = SilentOnce(websockets=[FakeWebSocket([DEVICE_UPDATE])])
+    rec = Recorder()
+    async with asyncio.timeout(5):
+        await run_until_exhausted(stream(session, rec))
+    assert rec.connection == [False, True, False]
+
+
+async def test_unreadable_frame_costs_only_itself(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    real = parse_event
+
+    def picky(text: str) -> AccessEvent | None:
+        if "odd" in text:
+            raise RuntimeError
+        return real(text)
+
+    monkeypatch.setattr("unifi_access_intercom.stream.parse_event", picky)
+    session = FakeSession(
+        websockets=[FakeWebSocket(["odd Surname", "odd", DEVICE_UPDATE])]
+    )
+    rec = Recorder()
+    s = stream(session, rec)
+    await run_until_exhausted(s)
+    assert len(rec.events) == 1
+    assert rec.connection == [True, False]
+    assert caplog.text.count("Could not read an event frame") == 1
+    assert "Surname" not in caplog.text
+    assert (s.connects, s.frames, s.unreadable) == (1, 3, 2)
+    assert s.last_frame_at is not None

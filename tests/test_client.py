@@ -1,13 +1,19 @@
+import logging
+
 import aiohttp
 import pytest
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
 
 from unifi_access_intercom import (
     Permission,
     UnifiAccessApiError,
     UnifiAccessAuthenticationError,
     UnifiAccessConnectionError,
+    UnifiAccessError,
     UnifiAccessPermissionError,
 )
+from unifi_access_intercom.client import REQUEST_TIMEOUT
 
 from .conftest import FakeSession, Reply, make
 
@@ -106,3 +112,64 @@ async def test_missing_permissions_propagates_other_errors() -> None:
     session = FakeSession({("GET", "/users"): (401, None)})
     with pytest.raises(UnifiAccessAuthenticationError):
         await make(session).missing_permissions()
+
+
+async def test_requests_have_a_time_limit() -> None:
+    """The session's own limit can be minutes; a caller may set another."""
+    session = FakeSession()
+    client = make(session)
+    await client.request("GET", "/devices")
+    assert session.calls[0][2]["timeout"] == REQUEST_TIMEOUT
+    longer = aiohttp.ClientTimeout(total=60)
+    await client.request("GET", "/devices", timeout=longer)
+    assert session.calls[1][2]["timeout"] == longer
+
+
+@pytest.mark.parametrize("error", [TimeoutError(), ValueError("Expecting value")])
+async def test_errors_always_say_something(error: Exception) -> None:
+    """A timeout has no text of its own; a broken JSON body is a ValueError."""
+    with pytest.raises(UnifiAccessConnectionError) as err:
+        await make(FakeSession(default=error)).request("GET", "/devices")
+    assert str(err.value) == (str(error) or "TimeoutError")
+
+
+async def test_errors_never_quote_the_body() -> None:
+    session = FakeSession(default=(200, ["Resident Surname"]))
+    with pytest.raises(UnifiAccessConnectionError) as err:
+        await make(session).request("GET", "/users")
+    assert str(err.value) == "Unexpected response from /users: list"
+
+
+async def test_stats_and_debug_log(caplog: pytest.LogCaptureFixture) -> None:
+    url = URL("https://console.local")
+    request_info = aiohttp.RequestInfo(url, "GET", CIMultiDictProxy(CIMultiDict()), url)
+    session = FakeSession(
+        {
+            ("GET", "/users"): (401, None),
+            ("GET", "/visitors"): (403, None),
+            ("GET", "/doors"): aiohttp.ClientResponseError(
+                request_info, (), status=502
+            ),
+        }
+    )
+    client = make(session)
+    with caplog.at_level(logging.DEBUG):
+        await client.request("PUT", "/visitors/v/pin_codes", json={"pin_code": "4711"})
+        assert client.stats.failures == 0
+        assert client.stats.last_failure is None
+        for path, kind in (
+            ("/users", "HTTP 401"),
+            ("/visitors", "HTTP 403"),
+            ("/doors", "HTTP 502"),
+        ):
+            with pytest.raises(UnifiAccessError):
+                await client.request("GET", path)
+            assert client.stats.last_failure == kind
+    assert client.stats.requests == 4
+    assert client.stats.failures == 3
+    assert client.stats.last_failure_at is not None
+    assert client.stats.slowest_s >= 0
+    assert "PUT /visitors/v/pin_codes: ok in" in caplog.text
+    assert "GET /doors: HTTP 502 in" in caplog.text
+    assert "4711" not in caplog.text
+    assert "token" not in caplog.text

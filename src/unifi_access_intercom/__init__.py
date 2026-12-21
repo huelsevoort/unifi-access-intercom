@@ -1,7 +1,7 @@
 """Async, typed client for the UniFi Access developer API."""
 
 from .accesslog import AccessLogEntry, AccessMethod, AccessResult, parse_access_log
-from .client import DEFAULT_PORT, Permission, UnifiAccessClient
+from .client import DEFAULT_PORT, ClientStats, Permission, UnifiAccessClient
 from .directory import (
     CallTarget,
     call_target_names,
@@ -45,7 +45,7 @@ from .webhooks import (
     verify_signature,
 )
 
-__version__ = "0.4.2"
+__version__ = "0.5.0"
 
 __all__ = [
     "DEFAULT_PORT",
@@ -57,6 +57,7 @@ __all__ = [
     "AccessMethods",
     "AccessResult",
     "CallTarget",
+    "ClientStats",
     "Device",
     "DeviceKind",
     "DeviceUpdate",

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from .times import from_seconds
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from datetime import datetime
 
 
 class DeviceKind(StrEnum):
@@ -112,18 +114,13 @@ class Door:
         if not isinstance(extras, dict):
             extras = {}
         thumbnail = extras.get("door_thumbnail")
-        updated = extras.get("door_thumbnail_last_update")
         return cls(
             id=str(raw["id"]),
             name=_str_or_none(raw.get("name")) or str(raw["id"]),
             lock_relay_status=_str_or_none(raw.get("door_lock_relay_status")),
             position_status=_str_or_none(raw.get("door_position_status")),
             thumbnail_path=_str_or_none(thumbnail),
-            thumbnail_updated_at=(
-                datetime.fromtimestamp(updated, UTC)
-                if isinstance(updated, int) and not isinstance(updated, bool)
-                else None
-            ),
+            thumbnail_updated_at=from_seconds(extras.get("door_thumbnail_last_update")),
         )
 
 

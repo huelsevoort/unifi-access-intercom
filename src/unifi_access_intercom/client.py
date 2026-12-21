@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import StrEnum
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import aiohttp
 
@@ -24,12 +27,13 @@ from .webhooks import RING_WEBHOOK_EVENTS, WebhookEndpoint
 
 _LOGGER = logging.getLogger(__package__)
 
-if TYPE_CHECKING:
-    from datetime import datetime
-
 DEFAULT_PORT = 12445
 API_PREFIX = "/api/v1/developer"
 NOTIFICATIONS_PATH = "/devices/notifications"
+# A controller answers within a second; one that restarts may accept a
+# connection and then stay silent. The session's own limit can be minutes.
+REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=20, sock_connect=5)
+WS_CONNECT_TIMEOUT = 15.0
 
 _AUTH_CODES = frozenset({"CODE_AUTH_FAILED", "CODE_ACCESS_TOKEN_INVALID"})
 _PERMISSION_CODES = frozenset({"CODE_UNAUTHORIZED", "CODE_OPERATION_FORBIDDEN"})
@@ -61,10 +65,31 @@ _PROBES: dict[Permission, tuple[str, str, dict[str, Any]]] = {
 }
 
 
+@dataclass(slots=True)
+class ClientStats:
+    """How requests went so far, with nothing that identifies a site."""
+
+    requests: int = 0
+    failures: int = 0
+    slowest_s: float = 0.0
+    # The kind of the last failure (``HTTP 502``, ``TimeoutError``) and when.
+    last_failure: str | None = None
+    last_failure_at: datetime | None = None
+
+
+def _kind(err: Exception) -> str:
+    if isinstance(err, aiohttp.ClientResponseError):
+        return f"HTTP {err.status}"
+    return type(err).__name__
+
+
 class UnifiAccessClient:
     """Talk to one UniFi Access controller through its developer API.
 
     The caller owns the injected ``aiohttp.ClientSession`` and closes it.
+    Each request has its own time limit; pass ``timeout`` to ``request`` for
+    another one. The debug log names each request with its outcome and
+    duration, never a body: those hold PINs, names and secrets.
     """
 
     def __init__(
@@ -82,6 +107,7 @@ class UnifiAccessClient:
         self._ws_url = f"wss://{host}:{port}{API_PREFIX}{NOTIFICATIONS_PATH}"
         self._headers = {"Authorization": f"Bearer {api_token}"}
         self._ssl = verify_ssl
+        self.stats = ClientStats()
 
     async def request(self, method: str, path: str, **kwargs: Any) -> Any:  # noqa: ANN401
         """Send a request and return the ``data`` field of the response envelope."""
@@ -111,6 +137,8 @@ class UnifiAccessClient:
     ) -> Any:  # noqa: ANN401
         """Send a request; return parsed JSON, or raw bytes for non-JSON bodies."""
         url = f"{self._base_url}{path}"
+        kwargs.setdefault("timeout", REQUEST_TIMEOUT)
+        started = time.monotonic()
         try:
             async with self._session.request(
                 method, url, headers=self._headers, ssl=self._ssl, **kwargs
@@ -122,19 +150,43 @@ class UnifiAccessClient:
                         body = await resp.json()
                     else:
                         body = await resp.read()
-        except (aiohttp.ClientError, TimeoutError) as err:
-            raise UnifiAccessConnectionError(str(err)) from err
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            # ValueError: a body that claims to be JSON and is not.
+            kind = _kind(err)
+            self._note(method, path, started, failure=kind)
+            raise UnifiAccessConnectionError(str(err) or kind) from err
         if status == HTTPStatus.UNAUTHORIZED:
+            self._note(method, path, started, failure="HTTP 401")
             raise UnifiAccessAuthenticationError(str(status))
         if status == HTTPStatus.FORBIDDEN:
+            self._note(method, path, started, failure="HTTP 403")
             raise UnifiAccessPermissionError(str(status))
+        self._note(method, path, started)
         return body
 
+    def _note(
+        self, method: str, path: str, started: float, *, failure: str | None = None
+    ) -> None:
+        """Count a request and name it in the debug log."""
+        took = time.monotonic() - started
+        stats = self.stats
+        stats.requests += 1
+        stats.slowest_s = max(stats.slowest_s, took)
+        if failure is not None:
+            stats.failures += 1
+            stats.last_failure = failure
+            stats.last_failure_at = datetime.now(UTC)
+        _LOGGER.debug("%s %s: %s in %.2f s", method, path, failure or "ok", took)
+
     async def ws_connect(self) -> aiohttp.ClientWebSocketResponse:
-        """Open the notification WebSocket; ``EventStream`` wraps this."""
-        return await self._session.ws_connect(
-            self._ws_url, headers=self._headers, ssl=self._ssl
-        )
+        """Open the notification WebSocket; ``EventStream`` wraps this.
+
+        Raises ``TimeoutError`` when the handshake takes too long.
+        """
+        async with asyncio.timeout(WS_CONNECT_TIMEOUT):
+            return await self._session.ws_connect(
+                self._ws_url, headers=self._headers, ssl=self._ssl
+            )
 
     async def get_topology(self) -> Topology:
         """Read devices and Doors and join them into the Access chain."""
@@ -228,7 +280,7 @@ class UnifiAccessClient:
         }
         data = await self.request("POST", "/visitors", json=body)
         if not isinstance(data, dict) or "id" not in data:
-            code, msg = "SUCCESS", f"No visitor in answer: {data!r}"
+            code, msg = "SUCCESS", "No visitor in answer"
             raise UnifiAccessApiError(code, msg)
         return Visitor.from_api(data)
 
@@ -388,7 +440,7 @@ class UnifiAccessClient:
 def _unwrap(path: str, body: object) -> Any:  # noqa: ANN401
     """Return the envelope's ``data``, or raise for a non-``SUCCESS`` code."""
     if not isinstance(body, dict):
-        msg = f"Unexpected response from {path}: {body!r}"
+        msg = f"Unexpected response from {path}: {type(body).__name__}"
         raise UnifiAccessConnectionError(msg)
     code = str(body.get("code"))
     if code == "SUCCESS":
