@@ -26,6 +26,7 @@ from .exceptions import (
     UnifiAccessError,
     UnifiAccessPermissionError,
 )
+from .logpoll import LogMissedCall, LogRing, SystemLogPoller, parse_ring_log
 from .models import Device, DeviceKind, Door, Topology, parse_yes_no
 from .stream import EventStream
 from .webhooks import (
@@ -59,12 +60,15 @@ __all__ = [
     "EventStream",
     "LocationUpdate",
     "LogAdded",
+    "LogMissedCall",
+    "LogRing",
     "Permission",
     "RemoteUnlock",
     "RemoteView",
     "RemoteViewChange",
     "RingOutcome",
     "SettingUpdate",
+    "SystemLogPoller",
     "Topology",
     "UnifiAccessApiError",
     "UnifiAccessAuthenticationError",
@@ -78,6 +82,7 @@ __all__ = [
     "call_target_names",
     "parse_call_targets",
     "parse_event",
+    "parse_ring_log",
     "parse_webhook",
     "parse_yes_no",
     "ring_directory_targets",
