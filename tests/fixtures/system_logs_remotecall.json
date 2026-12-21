@@ -1,0 +1,50 @@
+{
+  "code": "SUCCESS",
+  "msg": "success",
+  "data": {
+    "hits": [
+      {
+        "@timestamp": "2026-12-21T10:28:49Z",
+        "_id": "log-ring-0003",
+        "tag": "access",
+        "_source": {
+          "actor": {"id": "intercom0000000000000ccf2", "type": "device", "display_name": "Front Door"},
+          "event": {"type": "access.remotecall.request", "display_message": "Remote Call Request", "result": "", "published": 1766312929000, "log_key": "remotecall.request"},
+          "authentication": {"credential_provider": ""},
+          "target": [
+            {"type": "UA-G3-Intercom", "id": "intercom0000000000000ccf2", "display_name": "Front Door"},
+            {"type": "door", "id": "door000000000000000947d", "display_name": "Front Door"},
+            {"type": "UA-Int-Viewer", "id": "viewer000000000000005a13", "display_name": "Viewer A"},
+            {"type": "directory", "id": "directory00000000000000a1", "display_name": "1 Entry A"},
+            {"type": "activities_resource", "id": "capture0000000000000001", "display_name": "/activities/capture0000000000000001.jpg"}
+          ]
+        }
+      },
+      {
+        "@timestamp": "2026-12-20T09:00:00Z",
+        "_id": "log-ring-0002",
+        "tag": "access",
+        "_source": {
+          "actor": {"id": "intercom0000000000000ccf2", "type": "device"},
+          "event": {"type": "access.remotecall.request", "published": 1766221200000},
+          "target": [
+            {"type": "directory", "id": "directory00000000000000a1", "display_name": "1 Old name A"},
+            {"type": "directory", "id": "directory00000000000000b2", "display_name": "2 Entry B"}
+          ]
+        }
+      },
+      {
+        "@timestamp": "2026-12-19T09:00:00Z",
+        "_id": "log-unlock-0001",
+        "tag": "access",
+        "_source": {
+          "actor": {"id": "viewer000000000000005a13", "type": "intercom"},
+          "event": {"type": "access.door.unlock", "display_message": "Intercom Viewer Unlock", "result": "ACCESS", "published": 1766134800000},
+          "authentication": {"credential_provider": "REMOTE_THROUGH_UAH"},
+          "target": [{"type": "directory", "id": "directory-not-a-ring", "display_name": "9 Ignored"}]
+        }
+      }
+    ]
+  },
+  "pagination": {"page_num": 1, "page_size": 100, "total": 3}
+}

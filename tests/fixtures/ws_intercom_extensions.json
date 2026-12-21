@@ -1,0 +1,69 @@
+{
+  "event": "access.data.device.update",
+  "receiver_id": "",
+  "event_object_id": "intercom0000000000000ccf2",
+  "save_to_history": false,
+  "data": {
+    "unique_id": "intercom0000000000000ccf2",
+    "name": "UA G3 Intercom ccf2",
+    "alias": "Front Door",
+    "device_type": "UA-G3-Intercom",
+    "is_online": true,
+    "location_id": "door000000000000000947d",
+    "extensions": [
+      {
+        "extension_name": "intercom_pair",
+        "device_id": "intercom0000000000000ccf2",
+        "target_type": "viewer_device",
+        "source_id": "viewer000000000000005a13",
+        "target_value": "directory00000000000000a1",
+        "target_config": [
+          {
+            "config_tag": "receiver_setting",
+            "config_key": "priority",
+            "config_value": 0
+          }
+        ]
+      },
+      {
+        "extension_name": "intercom_pair",
+        "device_id": "intercom0000000000000ccf2",
+        "target_type": "viewer_device",
+        "source_id": "viewer0000000000000059dc",
+        "target_value": "directory00000000000000b2",
+        "target_config": []
+      },
+      {
+        "extension_name": "intercom_pair",
+        "device_id": "intercom0000000000000ccf2",
+        "target_type": "admin",
+        "target_value": "directory00000000000000b2",
+        "target_config": [
+          {
+            "config_tag": "0",
+            "config_key": "0",
+            "config_value": "user0000000000000000001"
+          }
+        ]
+      },
+      {
+        "extension_name": "intercom_pair",
+        "device_id": "intercom0000000000000ccf2",
+        "target_type": "admin",
+        "target_value": "directory00000000000000c3",
+        "target_config": [
+          {
+            "config_tag": "0",
+            "config_key": "0",
+            "config_value": "user0000000000000000002"
+          }
+        ]
+      },
+      {
+        "extension_name": "other_extension",
+        "device_id": "intercom0000000000000ccf2",
+        "target_value": "not-a-call-target"
+      }
+    ]
+  }
+}

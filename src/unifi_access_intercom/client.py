@@ -5,10 +5,11 @@ from __future__ import annotations
 import asyncio
 from enum import StrEnum
 from http import HTTPStatus
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
+from .directory import call_target_names
 from .exceptions import (
     UnifiAccessApiError,
     UnifiAccessAuthenticationError,
@@ -16,6 +17,9 @@ from .exceptions import (
     UnifiAccessPermissionError,
 )
 from .models import Topology
+
+if TYPE_CHECKING:
+    from datetime import datetime
 
 DEFAULT_PORT = 12445
 API_PREFIX = "/api/v1/developer"
@@ -149,6 +153,44 @@ class UnifiAccessClient:
         if actor_id is not None and actor_name is not None:
             kwargs["json"] = {"actor_id": actor_id, "actor_name": actor_name}
         await self.request("PUT", f"/doors/{door_id}/unlock", **kwargs)
+
+    async def get_system_logs(
+        self,
+        *,
+        topic: str = "all",
+        since: datetime | None = None,
+        until: datetime | None = None,
+        page_size: int = 100,
+        max_pages: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Read system log hits, newest first, page by page.
+
+        ``topic: "all"`` is undocumented but works (Access 4.3.26). Paging
+        stops at the first short page or after ``max_pages``.
+        """
+        body: dict[str, Any] = {"topic": topic}
+        if since is not None:
+            body["since"] = int(since.timestamp())
+        if until is not None:
+            body["until"] = int(until.timestamp())
+        hits: list[dict[str, Any]] = []
+        for page in range(1, max_pages + 1):
+            data = await self.request(
+                "POST",
+                "/system/logs",
+                params={"page_num": page, "page_size": page_size},
+                json=body,
+            )
+            raw = data.get("hits") if isinstance(data, dict) else data
+            items = raw if isinstance(raw, list) else []
+            hits.extend(item for item in items if isinstance(item, dict))
+            if len(items) < page_size:
+                break
+        return hits
+
+    async def get_call_target_names(self, *, since: datetime) -> dict[str, str]:
+        """Name the Call targets rung since a time, from the system log."""
+        return call_target_names(await self.get_system_logs(since=since))
 
     async def missing_permissions(self) -> set[Permission]:
         """Probe each scope with a read and return those the token lacks.

@@ -15,6 +15,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from .directory import CallTarget, parse_call_targets
+
 HEARTBEAT = "Hello"
 
 
@@ -45,8 +47,9 @@ class DeviceUpdate(AccessEvent):
     """``access.data.device.update`` / ``access.data.v2.device.update``.
 
     The v1 form carries the full device object, including the Intercom's
-    ``extensions[]`` (Call targets); the v2 form carries settings such as
-    ``access_method``.
+    ``extensions[]`` (Call targets, parsed into ``call_targets``; ``None``
+    when the frame has no ``extensions`` list); the v2 form carries settings
+    such as ``access_method``.
     """
 
     device_id: str | None
@@ -54,6 +57,7 @@ class DeviceUpdate(AccessEvent):
     device_name: str | None
     alias: str | None
     location_id: str | None
+    call_targets: tuple[CallTarget, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +121,7 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
         device_name=_str_or_none(data.get("name")),
         alias=_str_or_none(data.get("alias")),
         location_id=_str_or_none(data.get("location_id")),
+        call_targets=parse_call_targets(data.get("extensions")),
     )
 
 

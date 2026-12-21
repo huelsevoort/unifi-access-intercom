@@ -11,6 +11,8 @@ Status: pre-alpha. Available so far:
 - `EventStream`: keeps the notification WebSocket (`/devices/notifications`) open, reconnects with capped exponential backoff (1 s doubling to 60 s, reset after a good connection), treats 30 s without a frame as a dead link, and reports connection changes once each. `parse_event()` turns frames into typed events (`DeviceUpdate`, `LocationUpdate`, `SettingUpdate`, `RemoteUnlock`, `LogAdded`, `RemoteView`, `RemoteViewChange`), skips the `Hello` heartbeat, and passes unknown events through as `AccessEvent` with the raw frame. A rejected token stops the stream with `UnifiAccessAuthenticationError` / `UnifiAccessPermissionError`.
 - `UnifiAccessClient.unlock_door(door_id, actor_id=…, actor_name=…)`: unlocks a Door once (`PUT /doors/:id/unlock`); the actor shows up in the Access system log.
 - `LocationUpdate.is_locked` / `is_open` carry pushed lock and door position state (v2 `state.lock` / `state.dps`, or the v1 relay fields).
+- Call targets: `DeviceUpdate.call_targets` parses the Intercom's undocumented `extensions[]` (`intercom_pair`) into `CallTarget(id, viewer_ids, has_app_users)`, or `None` when the frame has no such list. `UnifiAccessClient.get_call_target_names(since=…)` names them from the system log (`access.remotecall.request`, `directory` target, numeric order prefix stripped by `strip_order_prefix()`).
+- `UnifiAccessClient.get_system_logs(topic="all", since=…, until=…)` reads `POST /system/logs` page by page.
 - `Topology.with_online()` and `Topology.with_door_state()` apply pushed changes.
 - `parse_yes_no()` for the API's `"yes"`/`"no"` settings.
 

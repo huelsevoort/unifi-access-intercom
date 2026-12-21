@@ -1,6 +1,13 @@
 """Async, typed client for the UniFi Access developer API."""
 
 from .client import DEFAULT_PORT, Permission, UnifiAccessClient
+from .directory import (
+    CallTarget,
+    call_target_names,
+    parse_call_targets,
+    ring_directory_targets,
+    strip_order_prefix,
+)
 from .events import (
     AccessEvent,
     DeviceUpdate,
@@ -27,6 +34,7 @@ __version__ = "0.3.0"
 __all__ = [
     "DEFAULT_PORT",
     "AccessEvent",
+    "CallTarget",
     "Device",
     "DeviceKind",
     "DeviceUpdate",
@@ -47,6 +55,10 @@ __all__ = [
     "UnifiAccessError",
     "UnifiAccessPermissionError",
     "__version__",
+    "call_target_names",
+    "parse_call_targets",
     "parse_event",
     "parse_yes_no",
+    "ring_directory_targets",
+    "strip_order_prefix",
 ]
