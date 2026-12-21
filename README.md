@@ -13,6 +13,7 @@ Status: pre-alpha. Available so far:
 - `LocationUpdate.is_locked` / `is_open` carry pushed lock and door position state (v2 `state.lock` / `state.dps`, or the v1 relay fields).
 - Call targets: `DeviceUpdate.call_targets` parses the Intercom's undocumented `extensions[]` (`intercom_pair`) into `CallTarget(id, viewer_ids, has_app_users)`, or `None` when the frame has no such list. `UnifiAccessClient.get_call_target_names(since=…)` names them from the system log (`access.remotecall.request`, `directory` target, numeric order prefix stripped by `strip_order_prefix()`).
 - `UnifiAccessClient.get_system_logs(topic="all", since=…, until=…)` reads `POST /system/logs` page by page.
+- Webhooks: `list_webhooks()`, `create_webhook()`, `update_webhook()`, `delete_webhook()` manage controller endpoints for `RING_WEBHOOK_EVENTS` (`access.doorbell.incoming`, `access.doorbell.completed`, `access.door.unlock`). `parse_webhook(body)` gives `DoorbellIncoming` (request id, Call target id and name, capture path), `DoorbellCompleted` (`outcome`: 400 answered, 105 missed, else ended) and `DoorUnlockDelivery`. `verify_signature(secret, header, body)` checks `Signature: t=…,v1=…` as HMAC-SHA256 over `"<t>.<body>"` with a 5-minute window; the scheme is the common one but not yet confirmed against a live delivery.
 - `Topology.with_online()` and `Topology.with_door_state()` apply pushed changes.
 - `parse_yes_no()` for the API's `"yes"`/`"no"` settings.
 
