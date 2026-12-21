@@ -59,9 +59,11 @@ async def test_set_lock_rule() -> None:
     client = make(session)
     await client.set_lock_rule(DOOR, LockRuleType.KEEP_LOCK)
     await client.set_lock_rule(DOOR, LockRuleType.CUSTOM, interval=15)
+    await client.set_lock_rule(DOOR, LockRuleType.LOCK_NOW)
     assert [c[2]["json"] for c in session.calls] == [
         {"type": "keep_lock"},
         {"type": "custom", "interval": 15},
+        {"type": "lock_now"},
     ]
     assert session.calls[0][0] == "PUT"
     assert session.calls[0][1].endswith(f"/doors/{DOOR}/lock_rule")
