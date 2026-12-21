@@ -133,6 +133,23 @@ class UnifiAccessClient:
         )
         return Topology.from_api(devices, doors)
 
+    async def unlock_door(
+        self,
+        door_id: str,
+        *,
+        actor_id: str | None = None,
+        actor_name: str | None = None,
+    ) -> None:
+        """Unlock a Door once; the controller locks it again by itself.
+
+        ``actor_id`` and ``actor_name`` show up in the Access system log as
+        who unlocked it; the API expects both or neither.
+        """
+        kwargs: dict[str, Any] = {}
+        if actor_id is not None and actor_name is not None:
+            kwargs["json"] = {"actor_id": actor_id, "actor_name": actor_name}
+        await self.request("PUT", f"/doors/{door_id}/unlock", **kwargs)
+
     async def missing_permissions(self) -> set[Permission]:
         """Probe each scope with a read and return those the token lacks.
 
