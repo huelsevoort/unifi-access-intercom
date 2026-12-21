@@ -59,6 +59,8 @@ _RESULTS = {
     "ACCESS GRANTED": AccessResult.GRANTED,
     "BLOCKED": AccessResult.BLOCKED,
     "ACCESS DENIED": AccessResult.BLOCKED,
+    # A Touch Pass tap read only partly ("Access Denied / scan incomplete").
+    "INCOMPLETE": AccessResult.BLOCKED,
 }
 
 
@@ -94,6 +96,9 @@ class AccessLogEntry:
 def _method(provider: str | None, actor_type: str | None) -> AccessMethod:
     if provider in _METHOD_BY_PROVIDER:
         return _METHOD_BY_PROVIDER[provider]
+    # Touch Pass logs the wallet device: WALLET_NFC_IPHONE, _IWATCH, _APPLE.
+    if provider and provider.startswith("WALLET_"):
+        return AccessMethod.TOUCH_PASS
     if provider == REMOTE_PROVIDER:
         if actor_type in _VIEWER_ACTORS:
             return AccessMethod.VIEWER
