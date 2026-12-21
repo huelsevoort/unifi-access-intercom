@@ -71,6 +71,10 @@ def test_missed_ring_is_not_access() -> None:
         ("NFC", "user", AccessMethod.NFC),
         ("QR_CODE", "visitor", AccessMethod.QR),
         ("FACE", "user", AccessMethod.FACE),
+        # Seen live on Access 4.3.26.
+        ("WALLET_NFC_IPHONE", "user", AccessMethod.TOUCH_PASS),
+        ("WALLET_NFC_IWATCH", "user", AccessMethod.TOUCH_PASS),
+        ("WALLET_NFC_APPLE", "user", AccessMethod.TOUCH_PASS),
         ("REMOTE_THROUGH_UAH", "viewer", AccessMethod.VIEWER),
         ("REMOTE_THROUGH_UAH", "api", AccessMethod.REMOTE),
         ("REMOTE_THROUGH_UAH", None, AccessMethod.REMOTE),
@@ -133,3 +137,18 @@ def test_log_added_without_unlock_has_no_access() -> None:
     event = parse_event(json.dumps({"event": "access.logs.add", "data": {}}))
     assert isinstance(event, LogAdded)
     assert event.access is None
+
+
+def test_incomplete_scan_is_blocked() -> None:
+    hit: dict[str, Any] = {
+        "_id": "x",
+        "_source": {
+            "event": {"type": "access.door.unlock", "result": "INCOMPLETE"},
+            "actor": {"type": "user"},
+            "authentication": {"credential_provider": "WALLET_NFC_APPLE"},
+        },
+    }
+    access = parse_access_log(hit)
+    assert access is not None
+    assert access.result is AccessResult.BLOCKED
+    assert access.method is AccessMethod.TOUCH_PASS
