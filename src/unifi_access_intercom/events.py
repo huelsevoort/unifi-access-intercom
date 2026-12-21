@@ -17,6 +17,7 @@ from typing import Any
 
 from .accesslog import AccessLogEntry, parse_access_log
 from .directory import CallTarget, parse_call_targets
+from .models import parse_yes_no
 
 HEARTBEAT = "Hello"
 
@@ -80,7 +81,14 @@ class LocationUpdate(AccessEvent):
 
 @dataclass(frozen=True, slots=True)
 class SettingUpdate(AccessEvent):
-    """``access.data.setting.update``: site settings such as ``pin_code_length``."""
+    """``access.data.setting.update``: site settings such as ``pin_code_length``.
+
+    Updates can be partial: ``None`` means not in this frame.
+    """
+
+    evacuation: bool | None = None
+    lockdown: bool | None = None
+    pin_code_length: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,12 +190,32 @@ def _remote_view_change(base: dict[str, Any]) -> RemoteViewChange:
     )
 
 
+def _yes_no_or_none(value: object) -> bool | None:
+    try:
+        return parse_yes_no(value)
+    except ValueError:
+        return None
+
+
+def _setting_update(base: dict[str, Any]) -> SettingUpdate:
+    data = base["data"]
+    length = data.get("pin_code_length")
+    return SettingUpdate(
+        **base,
+        evacuation=_yes_no_or_none(data.get("evacuation")),
+        lockdown=_yes_no_or_none(data.get("lockdown")),
+        pin_code_length=length
+        if isinstance(length, int) and not isinstance(length, bool)
+        else None,
+    )
+
+
 _PARSERS = {
     "access.data.device.update": _device_update,
     "access.data.v2.device.update": _device_update,
     "access.data.location.update": _location_update,
     "access.data.v2.location.update": _location_update,
-    "access.data.setting.update": lambda base: SettingUpdate(**base),
+    "access.data.setting.update": _setting_update,
     "access.data.device.remote_unlock": _remote_unlock,
     "access.logs.add": _log_added,
     "access.remote_view": _remote_view,

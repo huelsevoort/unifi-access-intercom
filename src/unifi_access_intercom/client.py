@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from .directory import call_target_names
+from .doors import SETTABLE_LOCK_RULES, EmergencyStatus, LockRule, LockRuleType
 from .exceptions import (
     UnifiAccessApiError,
     UnifiAccessAuthenticationError,
@@ -154,6 +155,47 @@ class UnifiAccessClient:
         if actor_id is not None and actor_name is not None:
             kwargs["json"] = {"actor_id": actor_id, "actor_name": actor_name}
         await self.request("PUT", f"/doors/{door_id}/unlock", **kwargs)
+
+    async def get_lock_rule(self, door_id: str) -> LockRule:
+        """Read a Door's lock rule."""
+        return LockRule.from_api(
+            await self.request("GET", f"/doors/{door_id}/lock_rule")
+        )
+
+    async def set_lock_rule(
+        self, door_id: str, rule: LockRuleType, *, interval: int | None = None
+    ) -> None:
+        """Set a Door's lock rule; ``custom`` needs ``interval`` in minutes.
+
+        ``reset`` returns to the schedule, ``lock_early`` ends a temporary
+        unlock now. Bad combinations raise ``ValueError`` before any call.
+        """
+        if rule not in SETTABLE_LOCK_RULES:
+            msg = f"Cannot set lock rule {rule}"
+            raise ValueError(msg)
+        if (rule is LockRuleType.CUSTOM) != (interval is not None) or (
+            interval is not None and interval < 1
+        ):
+            msg = "A custom lock rule needs an interval of at least 1 minute"
+            raise ValueError(msg)
+        body: dict[str, Any] = {"type": rule.value}
+        if interval is not None:
+            body["interval"] = interval
+        await self.request("PUT", f"/doors/{door_id}/lock_rule", json=body)
+
+    async def get_emergency(self) -> EmergencyStatus:
+        """Read the site-wide evacuation and lockdown status."""
+        return EmergencyStatus.from_api(
+            await self.request("GET", "/doors/settings/emergency")
+        )
+
+    async def set_emergency(self, status: EmergencyStatus) -> None:
+        """Set evacuation and lockdown for the whole site."""
+        await self.request(
+            "PUT",
+            "/doors/settings/emergency",
+            json={"evacuation": status.evacuation, "lockdown": status.lockdown},
+        )
 
     async def get_system_logs(
         self,
