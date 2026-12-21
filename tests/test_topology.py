@@ -125,7 +125,15 @@ async def test_client_topology_error() -> None:
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("yes", True), ("no", False), ("YES", True), (True, True), (False, False)],
+    [
+        ("yes", True),
+        ("no", False),
+        ("YES", True),
+        ("true", True),
+        ("false", False),
+        (True, True),
+        (False, False),
+    ],
 )
 def test_parse_yes_no(value: object, expected: bool) -> None:  # noqa: FBT001
     assert parse_yes_no(value) is expected

@@ -28,11 +28,15 @@ _KIND_BY_TYPE = {
 
 
 def parse_yes_no(value: object) -> bool:
-    """Parse the API's ``"yes"``/``"no"`` setting strings (and real booleans)."""
+    """Parse the API's setting strings and real booleans.
+
+    Controllers send ``"yes"``/``"no"``; the API reference's tables say
+    ``"true"``/``"false"``, so both are read.
+    """
     if isinstance(value, bool):
         return value
-    if isinstance(value, str) and value.lower() in {"yes", "no"}:
-        return value.lower() == "yes"
+    if isinstance(value, str) and value.lower() in {"yes", "no", "true", "false"}:
+        return value.lower() in {"yes", "true"}
     msg = f"Expected yes/no, got {value!r}"
     raise ValueError(msg)
 

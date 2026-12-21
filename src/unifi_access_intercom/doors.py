@@ -18,6 +18,8 @@ class LockRuleType(StrEnum):
     CUSTOM = "custom"
     RESET = "reset"
     LOCK_EARLY = "lock_early"
+    # Ends a temporary unlock and a running schedule alike (API reference 7.x).
+    LOCK_NOW = "lock_now"
     SCHEDULE = "schedule"
 
 
