@@ -9,6 +9,7 @@ from .directory import (
     ring_directory_targets,
     strip_order_prefix,
 )
+from .doors import EmergencyStatus, LockRule, LockRuleType
 from .events import (
     AccessEvent,
     DeviceUpdate,
@@ -61,8 +62,11 @@ __all__ = [
     "DoorUnlockDelivery",
     "DoorbellCompleted",
     "DoorbellIncoming",
+    "EmergencyStatus",
     "EventStream",
     "LocationUpdate",
+    "LockRule",
+    "LockRuleType",
     "LogAdded",
     "LogMissedCall",
     "LogRing",
