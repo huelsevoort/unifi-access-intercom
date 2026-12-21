@@ -116,7 +116,22 @@ class UnifiAccessClient:
             raise UnifiAccessAuthenticationError(str(status))
         if status == HTTPStatus.FORBIDDEN:
             raise UnifiAccessPermissionError(str(status))
+<<<<<<< HEAD
         return body
+=======
+        if not isinstance(body, dict):
+            msg = f"Unexpected response from {path}: {body!r}"
+            raise UnifiAccessConnectionError(msg)
+        code = str(body.get("code"))
+        if code == "SUCCESS":
+            return body.get("data")
+        message = str(body.get("msg") or "")
+        if code in _AUTH_CODES:
+            raise UnifiAccessAuthenticationError(code, message)
+        if code in _PERMISSION_CODES:
+            raise UnifiAccessPermissionError(code, message)
+        raise UnifiAccessApiError(code, message)
+>>>>>>> origin/main
 
     async def get_topology(self) -> Topology:
         """Read devices and Doors and join them into the Access chain."""
@@ -141,6 +156,7 @@ class UnifiAccessClient:
 
         results = await asyncio.gather(*(lacks(p) for p in Permission))
         return {p for p, missing in zip(Permission, results, strict=True) if missing}
+<<<<<<< HEAD
 
 
 def _unwrap(path: str, body: object) -> Any:  # noqa: ANN401
@@ -157,3 +173,5 @@ def _unwrap(path: str, body: object) -> Any:  # noqa: ANN401
     if code in _PERMISSION_CODES:
         raise UnifiAccessPermissionError(code, message)
     raise UnifiAccessApiError(code, message)
+=======
+>>>>>>> origin/main
