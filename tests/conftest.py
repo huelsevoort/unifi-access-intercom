@@ -25,6 +25,9 @@ class FakeResponse:
     def __init__(self, status: int, body: object) -> None:
         self.status = status
         self._body = body
+        self.content_type = (
+            "image/jpeg" if isinstance(body, bytes) else "application/json"
+        )
 
     def raise_for_status(self) -> None:
         if self.status >= 400:
@@ -32,6 +35,11 @@ class FakeResponse:
 
     async def json(self) -> object:
         return self._body
+
+    async def read(self) -> bytes:
+        if isinstance(self._body, bytes):
+            return self._body
+        return json.dumps(self._body).encode()
 
 
 Reply = tuple[int, object] | BaseException

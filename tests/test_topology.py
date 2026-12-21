@@ -1,4 +1,5 @@
 import copy
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -49,6 +50,7 @@ def test_parses_recorded_access_chain() -> None:
     assert door.is_open is True
     assert door.thumbnail_path is not None
     assert door.thumbnail_path.startswith("/preview/")
+    assert door.thumbnail_updated_at == datetime(2025, 12, 21, 6, 53, 20, tzinfo=UTC)
 
 
 def test_joins_door_to_intercom_and_hub_by_location() -> None:
@@ -95,6 +97,7 @@ def test_door_states_unknown_and_unlocked() -> None:
     assert door.is_locked is False
     assert door.is_open is False
     assert door.thumbnail_path is None
+    assert door.thumbnail_updated_at is None
     raw[0].update(door_lock_relay_status=None, door_position_status=None)
     (door,) = Topology.from_api([], raw).doors
     assert door.is_locked is None

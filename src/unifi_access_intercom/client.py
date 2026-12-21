@@ -73,6 +73,31 @@ class UnifiAccessClient:
 
     async def request(self, method: str, path: str, **kwargs: Any) -> Any:  # noqa: ANN401
         """Send a request and return the ``data`` field of the response envelope."""
+        body = await self._send(method, path, json_body=True, **kwargs)
+        return _unwrap(path, body)
+
+    async def get_static(self, path: str) -> bytes:
+        """Download a static resource, such as a Door's ``thumbnail_path`` image.
+
+        Errors still come as a JSON envelope (HTTP 200), so those raise.
+        """
+        path = f"/system/static/{path.lstrip('/')}"
+        body = await self._send("GET", path, json_body=False)
+        if isinstance(body, bytes):
+            return body
+        _unwrap(path, body)
+        code, msg = "SUCCESS", f"No resource at {path}"
+        raise UnifiAccessApiError(code, msg)
+
+    async def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: bool,
+        **kwargs: Any,  # noqa: ANN401
+    ) -> Any:  # noqa: ANN401
+        """Send a request; return parsed JSON, or raw bytes for non-JSON bodies."""
         url = f"{self._base_url}{path}"
         try:
             async with self._session.request(
@@ -81,25 +106,17 @@ class UnifiAccessClient:
                 status = resp.status
                 if status not in {HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN}:
                     resp.raise_for_status()
-                    body = await resp.json()
+                    if json_body or resp.content_type == "application/json":
+                        body = await resp.json()
+                    else:
+                        body = await resp.read()
         except (aiohttp.ClientError, TimeoutError) as err:
             raise UnifiAccessConnectionError(str(err)) from err
         if status == HTTPStatus.UNAUTHORIZED:
             raise UnifiAccessAuthenticationError(str(status))
         if status == HTTPStatus.FORBIDDEN:
             raise UnifiAccessPermissionError(str(status))
-        if not isinstance(body, dict):
-            msg = f"Unexpected response from {path}: {body!r}"
-            raise UnifiAccessConnectionError(msg)
-        code = str(body.get("code"))
-        if code == "SUCCESS":
-            return body.get("data")
-        message = str(body.get("msg") or "")
-        if code in _AUTH_CODES:
-            raise UnifiAccessAuthenticationError(code, message)
-        if code in _PERMISSION_CODES:
-            raise UnifiAccessPermissionError(code, message)
-        raise UnifiAccessApiError(code, message)
+        return body
 
     async def get_topology(self) -> Topology:
         """Read devices and Doors and join them into the Access chain."""
@@ -124,3 +141,19 @@ class UnifiAccessClient:
 
         results = await asyncio.gather(*(lacks(p) for p in Permission))
         return {p for p, missing in zip(Permission, results, strict=True) if missing}
+
+
+def _unwrap(path: str, body: object) -> Any:  # noqa: ANN401
+    """Return the envelope's ``data``, or raise for a non-``SUCCESS`` code."""
+    if not isinstance(body, dict):
+        msg = f"Unexpected response from {path}: {body!r}"
+        raise UnifiAccessConnectionError(msg)
+    code = str(body.get("code"))
+    if code == "SUCCESS":
+        return body.get("data")
+    message = str(body.get("msg") or "")
+    if code in _AUTH_CODES:
+        raise UnifiAccessAuthenticationError(code, message)
+    if code in _PERMISSION_CODES:
+        raise UnifiAccessPermissionError(code, message)
+    raise UnifiAccessApiError(code, message)
