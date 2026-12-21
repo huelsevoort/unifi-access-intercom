@@ -1,0 +1,150 @@
+import json
+from typing import Any
+
+import pytest
+
+from unifi_access_intercom import (
+    AccessEvent,
+    DeviceUpdate,
+    LocationUpdate,
+    LogAdded,
+    RemoteUnlock,
+    RemoteView,
+    RemoteViewChange,
+    SettingUpdate,
+    parse_event,
+)
+
+from .conftest import FIXTURES
+
+FRAMES: dict[str, str] = {
+    json.loads(line)["event"]: line
+    for line in (FIXTURES / "ws_frames.jsonl").read_text().splitlines()
+}
+
+
+def frame(name: str) -> str:
+    return FRAMES[name]
+
+
+def test_device_update() -> None:
+    event = parse_event(frame("access.data.device.update"))
+    assert isinstance(event, DeviceUpdate)
+    assert event.name == "access.data.device.update"
+    assert event.device_id == "intercom0000000000000ccf2"
+    assert event.is_online is True
+    assert event.data["extensions"][0]["extension_name"] == "intercom_pair"
+
+
+def test_v2_device_update() -> None:
+    event = parse_event(frame("access.data.v2.device.update"))
+    assert isinstance(event, DeviceUpdate)
+    assert event.device_id == "viewer0000000000000059dc"
+    assert event.is_online is False
+
+
+@pytest.mark.parametrize(
+    "name", ["access.data.location.update", "access.data.v2.location.update"]
+)
+def test_location_update(name: str) -> None:
+    event = parse_event(frame(name))
+    assert isinstance(event, LocationUpdate)
+    assert event.location_id == "door000000000000000947d"
+
+
+def test_location_update_thumbnail() -> None:
+    event = parse_event(frame("access.data.location.update"))
+    assert isinstance(event, LocationUpdate)
+    assert event.thumbnail_path is not None
+    assert event.thumbnail_path.startswith("/preview/")
+    v2 = parse_event(frame("access.data.v2.location.update"))
+    assert isinstance(v2, LocationUpdate)
+    assert v2.thumbnail_path is None
+
+
+def test_setting_update() -> None:
+    event = parse_event(frame("access.data.setting.update"))
+    assert isinstance(event, SettingUpdate)
+    assert event.data["pin_code_length"] == 6
+
+
+def test_remote_unlock() -> None:
+    event = parse_event(frame("access.data.device.remote_unlock"))
+    assert isinstance(event, RemoteUnlock)
+    assert event.door_id == "door000000000000000947d"
+
+
+def test_log_added() -> None:
+    event = parse_event(frame("access.logs.add"))
+    assert isinstance(event, LogAdded)
+    assert event.log_type == "access.door.unlock"
+
+
+def test_remote_view_pair() -> None:
+    view = parse_event(frame("access.remote_view"))
+    change = parse_event(frame("access.remote_view.change"))
+    assert isinstance(view, RemoteView)
+    assert isinstance(change, RemoteViewChange)
+    assert view.request_id == change.request_id == "request000000000000000001"
+    assert change.reason_code == 400
+
+
+def test_unknown_event_passes_through_raw() -> None:
+    event = parse_event(frame("access.base.info"))
+    assert type(event) is AccessEvent
+    assert event.name == "access.base.info"
+    assert event.data == {"top_log_count": 3}
+    assert event.raw["event"] == "access.base.info"
+
+
+@pytest.mark.parametrize("text", ["Hello", "  Hello\n", "not json", "[1, 2]", "{}"])
+def test_ignores_heartbeat_and_garbage(text: str) -> None:
+    assert parse_event(text) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("access.data.device.update", {}),
+        ("access.data.device.update", {"online": "yes"}),
+        ("access.data.v2.location.update", {"extras": "x"}),
+        ("access.logs.add", {"_source": None}),
+        ("access.logs.add", {"_source": {"event": None}}),
+        ("access.remote_view.change", {"reason_code": "400"}),
+        ("access.remote_view", None),
+        ("access.data.device.remote_unlock", {}),
+    ],
+)
+def test_tolerates_missing_fields(name: str, data: Any) -> None:
+    event = parse_event(json.dumps({"event": name, "data": data}))
+    assert event is not None
+    assert event.name == name
+
+
+def test_missing_fields_default_to_none() -> None:
+    device = parse_event(json.dumps({"event": "access.data.device.update"}))
+    assert isinstance(device, DeviceUpdate)
+    assert device.device_id is None
+    assert device.is_online is None
+    assert device.data == {}
+    change = parse_event(
+        json.dumps({"event": "access.remote_view.change", "data": {"reason_code": "x"}})
+    )
+    assert isinstance(change, RemoteViewChange)
+    assert change.reason_code is None
+    assert change.request_id is None
+
+
+def test_device_id_falls_back_to_object_id() -> None:
+    event = parse_event(
+        json.dumps(
+            {
+                "event": "access.data.device.update",
+                "event_object_id": "abc",
+                "data": {"is_online": True},
+            }
+        )
+    )
+    assert isinstance(event, DeviceUpdate)
+    assert event.device_id == "abc"
+    assert event.is_online is True
