@@ -190,6 +190,36 @@ class Topology:
             unknown_devices=update(self.unknown_devices),
         )
 
+    def with_door_state(
+        self,
+        door_id: str,
+        *,
+        is_locked: bool | None = None,
+        is_open: bool | None = None,
+    ) -> Topology:
+        """Return a copy with a Door's pushed lock or position state applied.
+
+        ``None`` leaves a field as it is. An unknown id or no change returns
+        the Topology unchanged (the same object).
+        """
+        door = next((d for d in self.doors if d.id == door_id), None)
+        if door is None:
+            return self
+        updated = replace(
+            door,
+            lock_relay_status=door.lock_relay_status
+            if is_locked is None
+            else ("lock" if is_locked else "unlock"),
+            position_status=door.position_status
+            if is_open is None
+            else ("open" if is_open else "close"),
+        )
+        if updated == door:
+            return self
+        return replace(
+            self, doors=tuple(updated if d is door else d for d in self.doors)
+        )
+
     def doors_of(self, device: Device) -> tuple[Door, ...]:
         """Return the Doors a device is mounted at."""
         return tuple(door for door in self.doors if door.id == device.location_id)

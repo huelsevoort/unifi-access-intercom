@@ -61,12 +61,16 @@ class LocationUpdate(AccessEvent):
     """``access.data.location.update`` / ``access.data.v2.location.update``.
 
     v1 has ``unique_id`` and ``extras.door_thumbnail``; v2 has ``id`` and
-    ``thumbnail.url``.
+    ``thumbnail.url``. Lock and door position come from v2 ``state.lock``
+    (``locked`` / ``unlocked``) and ``state.dps`` (``open`` / ``close``), or
+    the v1 ``door_lock_relay_status`` / ``door_position_status`` fields.
     """
 
     location_id: str | None
     location_name: str | None
     thumbnail_path: str | None
+    is_locked: bool | None
+    is_open: bool | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,14 +120,23 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
     )
 
 
+_LOCKED = {"locked": True, "lock": True, "unlocked": False, "unlock": False}
+_OPEN = {"open": True, "close": False, "closed": False}
+
+
 def _location_update(base: dict[str, Any]) -> LocationUpdate:
     data = base["data"]
+    state = _mapping(data.get("state"))
+    lock = state.get("lock", data.get("door_lock_relay_status"))
+    dps = state.get("dps", data.get("door_position_status"))
     return LocationUpdate(
         **base,
         location_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
         location_name=_str_or_none(data.get("name")),
         thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail"))
         or _str_or_none(_mapping(data.get("thumbnail")).get("url")),
+        is_locked=_LOCKED.get(lock) if isinstance(lock, str) else None,
+        is_open=_OPEN.get(dps) if isinstance(dps, str) else None,
     )
 
 
