@@ -22,7 +22,7 @@ from .exceptions import (
 from .models import Device, DeviceKind, Door, Topology, parse_yes_no
 from .stream import EventStream
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "DEFAULT_PORT",

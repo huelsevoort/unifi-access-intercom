@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
@@ -84,6 +85,7 @@ class Door:
     lock_relay_status: str | None
     position_status: str | None
     thumbnail_path: str | None
+    thumbnail_updated_at: datetime | None
 
     @property
     def is_locked(self) -> bool | None:
@@ -103,13 +105,21 @@ class Door:
     def from_api(cls, raw: Mapping[str, Any]) -> Door:
         """Build from one API object; missing fields get safe defaults."""
         extras = raw.get("extras")
-        thumbnail = extras.get("door_thumbnail") if isinstance(extras, dict) else None
+        if not isinstance(extras, dict):
+            extras = {}
+        thumbnail = extras.get("door_thumbnail")
+        updated = extras.get("door_thumbnail_last_update")
         return cls(
             id=str(raw["id"]),
             name=_str_or_none(raw.get("name")) or str(raw["id"]),
             lock_relay_status=_str_or_none(raw.get("door_lock_relay_status")),
             position_status=_str_or_none(raw.get("door_position_status")),
             thumbnail_path=_str_or_none(thumbnail),
+            thumbnail_updated_at=(
+                datetime.fromtimestamp(updated, UTC)
+                if isinstance(updated, int) and not isinstance(updated, bool)
+                else None
+            ),
         )
 
 
