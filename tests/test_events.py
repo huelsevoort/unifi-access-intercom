@@ -39,6 +39,64 @@ def test_device_update() -> None:
     assert event.data["extensions"][0]["extension_name"] == "intercom_pair"
 
 
+def test_device_update_firmware() -> None:
+    def firmware(value: object) -> str | None:
+        raw = {"event": "access.data.v2.device.update", "data": {"firmware": value}}
+        event = parse_event(json.dumps(raw))
+        assert isinstance(event, DeviceUpdate)
+        return event.firmware
+
+    assert firmware("v1.12.17.0") == "1.12.17"
+    assert firmware(None) is None
+
+
+def test_lock_rule_state_changes_with_the_rule() -> None:
+    def state(value: object) -> str | None:
+        raw = {"event": "access.data.v2.location.update", "data": {"state": value}}
+        event = parse_event(json.dumps(raw))
+        assert isinstance(event, LocationUpdate)
+        return event.lock_rule_state
+
+    none = state({"lock": "locked"})
+    held = state({"lock": "locked", "remain_lock": {"type": "lock", "until": 0}})
+    assert none is not None
+    assert held is not None
+    assert none != held
+    assert state({"lock": "unlocked"}) == none
+    # Frames without the lock say nothing about its rule.
+    assert state({"dps": "open"}) is None
+    assert state(None) is None
+
+
+@pytest.mark.parametrize(
+    ("log_type", "log_id", "expected"),
+    [
+        ("access.door.unlock", "1", False),
+        # Not readable as an access attempt: worth a look.
+        ("access.door.unlock", None, True),
+        ("access.device.upgrade", None, False),
+    ],
+)
+def test_maybe_missed_ring(
+    log_type: str,
+    log_id: str | None,
+    expected: bool,  # noqa: FBT001
+) -> None:
+    hit = {"_id": log_id, "_source": {"event": {"type": log_type}}}
+    event = parse_event(json.dumps({"event": "access.logs.add", "data": hit}))
+    assert isinstance(event, LogAdded)
+    assert event.maybe_missed_ring is expected
+
+
+def test_missed_ring_is_hinted_at() -> None:
+    entry = {"type": "access.door.unlock", "result": "BLOCKED"}
+    entry["log_key"] = "access.doorbell.missed.from_door_to_viewer"
+    hit = {"_id": "1", "_source": {"event": entry}}
+    event = parse_event(json.dumps({"event": "access.logs.add", "data": hit}))
+    assert isinstance(event, LogAdded)
+    assert event.maybe_missed_ring
+
+
 def test_v2_device_update() -> None:
     event = parse_event(frame("access.data.v2.device.update"))
     assert isinstance(event, DeviceUpdate)

@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .logpoll import UNLOCK_LOG_TYPE, _is_missed
+from .parse import mapping, str_or_none
 from .times import from_milliseconds
 
 if TYPE_CHECKING:
@@ -67,14 +68,6 @@ _RESULTS = {
 }
 
 
-def _mapping(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 @dataclass(frozen=True, slots=True)
 class AccessLogEntry:
     """One Door access attempt.
@@ -113,34 +106,34 @@ def _method(provider: str | None, actor_type: str | None) -> AccessMethod:
 
 def parse_access_log(hit: object) -> AccessLogEntry | None:
     """Turn a log hit into an access entry; ``None`` for anything else."""
-    if not isinstance(hit, dict) or (log_id := _str_or_none(hit.get("_id"))) is None:
+    if not isinstance(hit, dict) or (log_id := str_or_none(hit.get("_id"))) is None:
         return None
-    source = _mapping(hit.get("_source"))
-    event = _mapping(source.get("event"))
+    source = mapping(hit.get("_source"))
+    event = mapping(source.get("event"))
     if event.get("type") != UNLOCK_LOG_TYPE or _is_missed(event):
         return None
-    actor = _mapping(source.get("actor"))
-    actor_type = _str_or_none(actor.get("type"))
-    provider = _str_or_none(
-        _mapping(source.get("authentication")).get("credential_provider")
+    actor = mapping(source.get("actor"))
+    actor_type = str_or_none(actor.get("type"))
+    provider = str_or_none(
+        mapping(source.get("authentication")).get("credential_provider")
     )
-    result = _str_or_none(event.get("result"))
+    result = str_or_none(event.get("result"))
     door_id = capture_id = None
     for target in source.get("target") or ():
         if not isinstance(target, dict):
             continue
         if target.get("type") == "door":
-            door_id = door_id or _str_or_none(target.get("id"))
+            door_id = door_id or str_or_none(target.get("id"))
         elif target.get("type") == "activities_resource":
-            capture_id = capture_id or _str_or_none(target.get("id"))
+            capture_id = capture_id or str_or_none(target.get("id"))
     return AccessLogEntry(
         log_id=log_id,
         door_id=door_id,
         method=_method(provider, actor_type),
         result=_RESULTS.get((result or "").upper(), AccessResult.UNKNOWN),
         actor_type=actor_type,
-        actor_id=_str_or_none(actor.get("id")),
-        actor_name=_str_or_none(actor.get("display_name")),
+        actor_id=str_or_none(actor.get("id")),
+        actor_name=str_or_none(actor.get("display_name")),
         credential_provider=provider,
         capture_id=capture_id,
         published=from_milliseconds(event.get("published")),

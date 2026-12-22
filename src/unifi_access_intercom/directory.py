@@ -13,6 +13,8 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from .parse import str_or_none
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -33,10 +35,6 @@ class CallTarget:
     has_app_users: bool = False
 
 
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 def parse_call_targets(extensions: object) -> tuple[CallTarget, ...] | None:
     """Build Call targets from the Intercom's ``extensions[]``.
 
@@ -51,11 +49,11 @@ def parse_call_targets(extensions: object) -> tuple[CallTarget, ...] | None:
     for item in extensions:
         if not isinstance(item, dict) or item.get("extension_name") != "intercom_pair":
             continue
-        if (target_id := _str_or_none(item.get("target_value"))) is None:
+        if (target_id := str_or_none(item.get("target_value"))) is None:
             continue
         receivers = viewers.setdefault(target_id, [])
         if item.get("target_type") == "viewer_device":
-            source = _str_or_none(item.get("source_id"))
+            source = str_or_none(item.get("source_id"))
             if source and source not in receivers:
                 receivers.append(source)
         elif item.get("target_type") == "admin":
@@ -88,9 +86,9 @@ def ring_directory_targets(hit: object) -> list[tuple[str, str | None]]:
     for target in targets if isinstance(targets, list) else []:
         if not isinstance(target, dict) or target.get("type") != "directory":
             continue
-        if (target_id := _str_or_none(target.get("id"))) is None:
+        if (target_id := str_or_none(target.get("id"))) is None:
             continue
-        raw = _str_or_none(target.get("display_name"))
+        raw = str_or_none(target.get("display_name"))
         result.append((target_id, strip_order_prefix(raw) if raw else None))
     return result
 

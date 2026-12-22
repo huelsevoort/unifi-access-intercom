@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
+from .parse import str_or_none
 from .times import from_seconds
 
 if TYPE_CHECKING:
@@ -43,10 +44,6 @@ def parse_yes_no(value: object) -> bool:
     raise ValueError(msg)
 
 
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 @dataclass(frozen=True, slots=True)
 class Device:
     """One device from ``GET /devices``."""
@@ -68,15 +65,15 @@ class Device:
     @classmethod
     def from_api(cls, raw: Mapping[str, Any]) -> Device:
         """Build from one API object; missing fields get safe defaults."""
-        model = _str_or_none(raw.get("type"))
+        model = str_or_none(raw.get("type"))
         capabilities = raw.get("capabilities")
         return cls(
             id=str(raw["id"]),
-            name=_str_or_none(raw.get("name")) or "",
-            alias=_str_or_none(raw.get("alias")),
+            name=str_or_none(raw.get("name")) or "",
+            alias=str_or_none(raw.get("alias")),
             model=model,
             kind=_KIND_BY_TYPE.get(model or "", DeviceKind.UNKNOWN),
-            location_id=_str_or_none(raw.get("location_id")),
+            location_id=str_or_none(raw.get("location_id")),
             is_online=raw.get("is_online") is True,
             capabilities=frozenset(c for c in capabilities or () if isinstance(c, str)),
         )
@@ -116,10 +113,10 @@ class Door:
         thumbnail = extras.get("door_thumbnail")
         return cls(
             id=str(raw["id"]),
-            name=_str_or_none(raw.get("name")) or str(raw["id"]),
-            lock_relay_status=_str_or_none(raw.get("door_lock_relay_status")),
-            position_status=_str_or_none(raw.get("door_position_status")),
-            thumbnail_path=_str_or_none(thumbnail),
+            name=str_or_none(raw.get("name")) or str(raw["id"]),
+            lock_relay_status=str_or_none(raw.get("door_lock_relay_status")),
+            position_status=str_or_none(raw.get("door_position_status")),
+            thumbnail_path=str_or_none(thumbnail),
             thumbnail_updated_at=from_seconds(extras.get("door_thumbnail_last_update")),
         )
 
@@ -166,6 +163,19 @@ class Topology:
             doors=tuple(Door.from_api(raw) for raw in _objects_with_id(doors)),
         )
 
+    @property
+    def devices(self) -> tuple[Device, ...]:
+        """Every device, including unknown types."""
+        return (*self.intercoms, *self.viewers, *self.hubs, *self.unknown_devices)
+
+    def device(self, device_id: str | None) -> Device | None:
+        """Return the device with this id."""
+        return next((d for d in self.devices if d.id == device_id), None)
+
+    def door(self, door_id: str | None) -> Door | None:
+        """Return the Door with this id."""
+        return next((d for d in self.doors if d.id == door_id), None)
+
     def with_online(self, device_id: str, *, is_online: bool) -> Topology:
         """Return a copy with one device's online state changed.
 
@@ -178,10 +188,7 @@ class Topology:
                 for d in devices
             )
 
-        if all(
-            d.id != device_id or d.is_online is is_online
-            for d in (*self.intercoms, *self.viewers, *self.hubs, *self.unknown_devices)
-        ):
+        if all(d.id != device_id or d.is_online is is_online for d in self.devices):
             return self
         return replace(
             self,
@@ -203,7 +210,7 @@ class Topology:
         ``None`` leaves a field as it is. An unknown id or no change returns
         the Topology unchanged (the same object).
         """
-        door = next((d for d in self.doors if d.id == door_id), None)
+        door = self.door(door_id)
         if door is None:
             return self
         updated = replace(

@@ -29,3 +29,7 @@ class UnifiAccessAuthenticationError(UnifiAccessApiError):
 
 class UnifiAccessPermissionError(UnifiAccessApiError):
     """The API token is valid but lacks the permission for this call."""
+
+
+class WebhookSignatureError(UnifiAccessError):
+    """A webhook delivery was not signed by the controller, or long ago."""

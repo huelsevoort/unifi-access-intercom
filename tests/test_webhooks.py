@@ -4,6 +4,7 @@ import copy
 import hashlib
 import hmac
 import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -17,8 +18,8 @@ from unifi_access_intercom import (
     UnifiAccessApiError,
     WebhookDelivery,
     WebhookEndpoint,
-    parse_webhook,
-    verify_signature,
+    WebhookSignatureError,
+    read_delivery,
 )
 
 from .conftest import FakeSession, load, make
@@ -43,6 +44,10 @@ def delivery(name: str) -> dict[str, Any]:
 def sign(body: bytes, t: int, secret: str = SECRET) -> str:
     mac = hmac.new(secret.encode(), f"{t}.".encode() + body, hashlib.sha256)
     return f"t={t},v1={mac.hexdigest()}"
+
+
+def read(body: bytes) -> WebhookDelivery | None:
+    return read_delivery(SECRET, sign(body, 1000), body, now=1001)
 
 
 async def test_list_endpoints() -> None:
@@ -115,9 +120,10 @@ async def test_delete_endpoint() -> None:
     assert url.endswith("/webhooks/endpoints/endpoint-0001")
 
 
-def test_signature_valid() -> None:
-    body = json.dumps(delivery("incoming")).encode()
-    assert verify_signature(SECRET, sign(body, 1000), body, now=1001)
+def test_signed_delivery_tells_when_it_was_sent() -> None:
+    event = read(json.dumps(delivery("incoming")).encode())
+    assert event is not None
+    assert event.sent_at == datetime.fromtimestamp(1000, UTC)
 
 
 @pytest.mark.parametrize(
@@ -130,28 +136,55 @@ def test_signature_valid() -> None:
         "t=\u00b2,v1=00",
         "t=1000",
         "v1=00",
+        "t=1000,v1=\u00e9",
+        "t=1000,v1=\udce9",
+        "t=99999999999999999999,v1=00",
+        "t=" + "9" * 5000 + ",v1=00",
     ],
 )
 def test_signature_malformed(header: str | None) -> None:
-    assert not verify_signature(SECRET, header, b"{}", now=1000)
+    with pytest.raises(WebhookSignatureError):
+        read_delivery(SECRET, header, b"{}", now=1000)
 
 
-def test_signature_wrong_secret_body_or_too_old() -> None:
-    body = b'{"event": "x"}'
-    assert not verify_signature(SECRET, sign(body, 1000, "other"), body, now=1000)
-    assert not verify_signature(SECRET, sign(body, 1000), b"{}", now=1000)
-    assert not verify_signature(SECRET, sign(body, 1000), body, now=1000 + 301)
-    assert not verify_signature(SECRET, sign(body, 1000), body, now=1000 - 301)
+@pytest.mark.parametrize(
+    ("header", "body", "now"),
+    [
+        (sign(b"{}", 1000, "other"), b"{}", 1000),
+        (sign(b"{}", 1000), b"[]", 1000),
+        (sign(b"{}", 1000), b"{}", 1000 + 301),
+        (sign(b"{}", 1000), b"{}", 1000 - 301),
+        # Without ``now``, today counts.
+        (sign(b"{}", 1000), b"{}", None),
+    ],
+)
+def test_signature_wrong_secret_body_or_time(
+    header: str, body: bytes, now: float | None
+) -> None:
+    with pytest.raises(WebhookSignatureError):
+        read_delivery(SECRET, header, body, now=now)
 
 
 def test_signature_any_of_several_v1() -> None:
-    body = b"{}"
+    body = b'{"event": "x"}'
     good = sign(body, 1000).split(",")[1]
-    assert verify_signature(SECRET, f"t=1000, v1=00,{good}", body, now=1000)
+    header = f"t=1000, v1=00,{good}"
+    assert read_delivery(SECRET, header, body, now=1000) is not None
+
+
+def test_delivery_names_the_firmware() -> None:
+    raw = delivery("incoming")
+    event = read(json.dumps(raw).encode())
+    assert event is not None
+    assert event.firmware == "1.12.16"
+    del raw["data"]["device"]["firmware"]
+    event = read(json.dumps(raw).encode())
+    assert event is not None
+    assert event.firmware is None
 
 
 def test_parse_incoming() -> None:
-    event = parse_webhook(json.dumps(delivery("incoming")).encode())
+    event = read(json.dumps(delivery("incoming")).encode())
     assert isinstance(event, DoorbellIncoming)
     assert event.request_id == "request000000000000000001"
     assert event.call_target_id == "directory00000000000000a1"
@@ -171,14 +204,14 @@ def test_parse_incoming() -> None:
     ],
 )
 def test_parse_completed(name: str, outcome: RingOutcome) -> None:
-    event = parse_webhook(json.dumps(delivery(name)).encode())
+    event = read(json.dumps(delivery(name)).encode())
     assert isinstance(event, DoorbellCompleted)
     assert event.request_id == "request000000000000000001"
     assert event.outcome is outcome
 
 
 def test_parse_door_unlock() -> None:
-    event = parse_webhook(delivery("door_unlock"))
+    event = read(json.dumps(delivery("door_unlock")).encode())
     assert isinstance(event, DoorUnlockDelivery)
     assert event.door_id == "door000000000000000947d"
     assert event.actor_type == "viewer"
@@ -188,7 +221,7 @@ def test_parse_door_unlock() -> None:
 
 
 def test_parse_unknown_event_passes_through() -> None:
-    event = parse_webhook(b'{"event": "access.visitor.status.changed", "data": {}}')
+    event = read(b'{"event": "access.visitor.status.changed", "data": {}}')
     assert type(event) is WebhookDelivery
     assert event.name == "access.visitor.status.changed"
 
@@ -197,22 +230,22 @@ def test_parse_unknown_event_passes_through() -> None:
     "body", [b"not json", b"[]", b"{}", b'{"event": 1}', b"\xff\xfe"]
 )
 def test_parse_junk(body: bytes) -> None:
-    assert parse_webhook(body) is None
+    assert read(body) is None
 
 
 def test_parse_tolerates_missing_fields() -> None:
-    incoming = parse_webhook(b'{"event": "access.doorbell.incoming", "data": null}')
+    incoming = read(b'{"event": "access.doorbell.incoming", "data": null}')
     assert isinstance(incoming, DoorbellIncoming)
     assert incoming.request_id is None
     assert incoming.call_target_name is None
-    completed = parse_webhook(
+    completed = read(
         b'{"event": "access.doorbell.completed",'
         b' "data": {"object": {"reason_code": "x"}}}'
     )
     assert isinstance(completed, DoorbellCompleted)
     assert completed.reason_code is None
     assert completed.outcome is RingOutcome.ENDED
-    unlock = parse_webhook(b'{"event": "access.door.unlock", "data": {"actor": 1}}')
+    unlock = read(b'{"event": "access.door.unlock", "data": {"actor": 1}}')
     assert isinstance(unlock, DoorUnlockDelivery)
     assert unlock.actor_type is None
 

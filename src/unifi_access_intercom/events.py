@@ -17,18 +17,13 @@ from typing import Any
 
 from .accesslog import AccessLogEntry, parse_access_log
 from .directory import CallTarget, parse_call_targets
+from .firmware import parse_firmware
+from .logpoll import UNLOCK_LOG_TYPE
 from .models import parse_yes_no
+from .parse import mapping, str_or_none
 from .visitors import AccessMethods
 
 HEARTBEAT = "Hello"
-
-
-def _mapping(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def _bool_or_none(value: object) -> bool | None:
@@ -52,7 +47,7 @@ class DeviceUpdate(AccessEvent):
     The v1 form carries the full device object, including the Intercom's
     ``extensions[]`` (Call targets, parsed into ``call_targets``; ``None``
     when the frame has no ``extensions`` list); the v2 form carries settings
-    such as ``access_method``.
+    such as ``access_method``. Both name the ``firmware`` (``1.12.16``).
     """
 
     device_id: str | None
@@ -62,6 +57,7 @@ class DeviceUpdate(AccessEvent):
     location_id: str | None
     call_targets: tuple[CallTarget, ...] | None = None
     access_methods: AccessMethods | None = None
+    firmware: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +68,11 @@ class LocationUpdate(AccessEvent):
     ``thumbnail.url``. Lock and door position come from v2 ``state.lock``
     (``locked`` / ``unlocked``) and ``state.dps`` (``open`` / ``close``), or
     the v1 ``door_lock_relay_status`` / ``door_position_status`` fields.
+
+    ``lock_rule_state`` tells whether the Door is held by another lock rule
+    than before: compare it with the last one, and read the rule with
+    ``get_lock_rule()`` when it differs. What it says is undocumented.
+    ``None`` means the frame does not tell.
     """
 
     location_id: str | None
@@ -79,6 +80,7 @@ class LocationUpdate(AccessEvent):
     thumbnail_path: str | None
     is_locked: bool | None
     is_open: bool | None
+    lock_rule_state: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +112,15 @@ class LogAdded(AccessEvent):
     log_type: str | None
     access: AccessLogEntry | None = None
 
+    @property
+    def maybe_missed_ring(self) -> bool:
+        """Whether this hints at a missed Ring.
+
+        Missed Rings are filed as Door unlocks too, so an unlock entry that is
+        no access attempt is probably one. ``SystemLogPoller`` tells for sure.
+        """
+        return self.log_type == UNLOCK_LOG_TYPE and self.access is None
+
 
 @dataclass(frozen=True, slots=True)
 class RemoteView(AccessEvent):
@@ -131,15 +142,16 @@ def _device_update(base: dict[str, Any]) -> DeviceUpdate:
     online = data.get("online", data.get("is_online"))
     return DeviceUpdate(
         **base,
-        device_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
+        device_id=str_or_none(data.get("unique_id")) or str_or_none(data.get("id")),
         is_online=_bool_or_none(online),
-        device_name=_str_or_none(data.get("name")),
-        alias=_str_or_none(data.get("alias")),
-        location_id=_str_or_none(data.get("location_id")),
+        device_name=str_or_none(data.get("name")),
+        alias=str_or_none(data.get("alias")),
+        location_id=str_or_none(data.get("location_id")),
         call_targets=parse_call_targets(data.get("extensions")),
         access_methods=AccessMethods.from_api(methods)
         if isinstance(methods := data.get("access_method"), dict)
         else None,
+        firmware=parse_firmware(data.get("firmware")),
     )
 
 
@@ -147,39 +159,49 @@ _LOCKED = {"locked": True, "lock": True, "unlocked": False, "unlock": False}
 _OPEN = {"open": True, "close": False, "closed": False}
 
 
+def _lock_rule_state(state: dict[str, Any]) -> str | None:
+    """Both fields are left out while no rule holds the Door."""
+    if "lock" not in state:
+        return None
+    return json.dumps(
+        [state.get("remain_lock"), state.get("remain_unlock")], sort_keys=True
+    )
+
+
 def _location_update(base: dict[str, Any]) -> LocationUpdate:
     data = base["data"]
-    state = _mapping(data.get("state"))
+    state = mapping(data.get("state"))
     lock = state.get("lock", data.get("door_lock_relay_status"))
     dps = state.get("dps", data.get("door_position_status"))
     return LocationUpdate(
         **base,
-        location_id=_str_or_none(data.get("unique_id")) or _str_or_none(data.get("id")),
-        location_name=_str_or_none(data.get("name")),
-        thumbnail_path=_str_or_none(_mapping(data.get("extras")).get("door_thumbnail"))
-        or _str_or_none(_mapping(data.get("thumbnail")).get("url")),
+        location_id=str_or_none(data.get("unique_id")) or str_or_none(data.get("id")),
+        location_name=str_or_none(data.get("name")),
+        thumbnail_path=str_or_none(mapping(data.get("extras")).get("door_thumbnail"))
+        or str_or_none(mapping(data.get("thumbnail")).get("url")),
         is_locked=_LOCKED.get(lock) if isinstance(lock, str) else None,
         is_open=_OPEN.get(dps) if isinstance(dps, str) else None,
+        lock_rule_state=_lock_rule_state(state),
     )
 
 
 def _remote_unlock(base: dict[str, Any]) -> RemoteUnlock:
     data = base["data"]
     # ``event_object_id`` is the hub here, not the Door.
-    return RemoteUnlock(**base, door_id=_str_or_none(data.get("unique_id")))
+    return RemoteUnlock(**base, door_id=str_or_none(data.get("unique_id")))
 
 
 def _log_added(base: dict[str, Any]) -> LogAdded:
-    event = _mapping(_mapping(base["data"].get("_source")).get("event"))
+    event = mapping(mapping(base["data"].get("_source")).get("event"))
     return LogAdded(
         **base,
-        log_type=_str_or_none(event.get("type")),
+        log_type=str_or_none(event.get("type")),
         access=parse_access_log(base["data"]),
     )
 
 
 def _remote_view(base: dict[str, Any]) -> RemoteView:
-    return RemoteView(**base, request_id=_str_or_none(base["data"].get("request_id")))
+    return RemoteView(**base, request_id=str_or_none(base["data"].get("request_id")))
 
 
 def _remote_view_change(base: dict[str, Any]) -> RemoteViewChange:
@@ -187,8 +209,8 @@ def _remote_view_change(base: dict[str, Any]) -> RemoteViewChange:
     code = data.get("reason_code")
     return RemoteViewChange(
         **base,
-        request_id=_str_or_none(data.get("remote_call_request_id"))
-        or _str_or_none(data.get("request_id")),
+        request_id=str_or_none(data.get("remote_call_request_id"))
+        or str_or_none(data.get("request_id")),
         reason_code=code
         if isinstance(code, int) and not isinstance(code, bool)
         else None,
@@ -240,8 +262,8 @@ def parse_event(text: str) -> AccessEvent | None:
         return None
     base: dict[str, Any] = {
         "name": name,
-        "object_id": _str_or_none(raw.get("event_object_id")),
-        "data": _mapping(raw.get("data")),
+        "object_id": str_or_none(raw.get("event_object_id")),
+        "data": mapping(raw.get("data")),
         "raw": raw,
     }
     parser = _PARSERS.get(name)

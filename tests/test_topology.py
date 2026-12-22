@@ -181,3 +181,15 @@ def test_with_online_unchanged_returns_same_topology() -> None:
     topology = Topology.from_api(devices(), doors())
     assert topology.with_online("unknown", is_online=True) is topology
     assert topology.with_online(INTERCOM, is_online=True) is topology
+
+
+def test_lookups_by_id() -> None:
+    topology = Topology.from_api(devices(), doors())
+    device = topology.device(INTERCOM)
+    assert device in topology.intercoms
+    assert len(topology.devices) == len({d.id for d in topology.devices})
+    assert topology.devices[0] is device
+    assert topology.device("nobody") is None
+    assert topology.device(None) is None
+    assert topology.door(DOOR) is topology.doors[0]
+    assert topology.door("nowhere") is None
