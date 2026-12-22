@@ -21,6 +21,7 @@ from .exceptions import (
     UnifiAccessConnectionError,
     UnifiAccessPermissionError,
 )
+from .firmware import UPDATES_TOPIC, upgraded_firmware
 from .models import Topology
 from .visitors import AccessMethods, Visitor
 from .webhooks import RING_WEBHOOK_EVENTS, WebhookEndpoint
@@ -375,6 +376,14 @@ class UnifiAccessClient:
     async def get_call_target_names(self, *, since: datetime) -> dict[str, str]:
         """Name the Call targets rung since a time, from the system log."""
         return call_target_names(await self.get_system_logs(since=since))
+
+    async def get_upgraded_firmware(self, *, since: datetime) -> dict[str, str]:
+        """Return the firmware devices upgraded to since a time, by device id.
+
+        From the system log; events carry the version from then on.
+        """
+        hits = await self.get_system_logs(topic=UPDATES_TOPIC, since=since)
+        return upgraded_firmware(hits)
 
     async def list_webhooks(self) -> list[WebhookEndpoint]:
         """List the controller's webhook endpoints, secrets included."""

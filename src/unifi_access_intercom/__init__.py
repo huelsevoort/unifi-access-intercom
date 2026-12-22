@@ -27,6 +27,7 @@ from .exceptions import (
     UnifiAccessConnectionError,
     UnifiAccessError,
     UnifiAccessPermissionError,
+    WebhookSignatureError,
 )
 from .logpoll import LogMissedCall, LogRing, SystemLogPoller, parse_ring_log
 from .models import Device, DeviceKind, Door, Topology, parse_yes_no
@@ -41,11 +42,10 @@ from .webhooks import (
     RingOutcome,
     WebhookDelivery,
     WebhookEndpoint,
-    parse_webhook,
-    verify_signature,
+    read_delivery,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "DEFAULT_PORT",
@@ -90,15 +90,15 @@ __all__ = [
     "Visitor",
     "WebhookDelivery",
     "WebhookEndpoint",
+    "WebhookSignatureError",
     "__version__",
     "call_target_names",
     "parse_access_log",
     "parse_call_targets",
     "parse_event",
     "parse_ring_log",
-    "parse_webhook",
     "parse_yes_no",
+    "read_delivery",
     "ring_directory_targets",
     "strip_order_prefix",
-    "verify_signature",
 ]

@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from .directory import RING_LOG_TYPE, ring_directory_targets
+from .parse import mapping, str_or_none
 from .times import from_milliseconds
 
 if TYPE_CHECKING:
@@ -26,14 +27,6 @@ UNLOCK_LOG_TYPE = "access.door.unlock"
 MISSED_LOG_KEY = "access.doorbell.missed"
 DEFAULT_LOOKBACK = timedelta(minutes=5)
 DEFAULT_MAX_SEEN = 512
-
-
-def _mapping(value: object) -> dict[str, Any]:
-    return value if isinstance(value, dict) else {}
-
-
-def _str_or_none(value: object) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,7 +55,7 @@ class LogMissedCall:
 def _target_id(targets: object, *types: str) -> str | None:
     for target in targets if isinstance(targets, list) else []:
         if isinstance(target, dict) and target.get("type") in types:
-            return _str_or_none(target.get("id"))
+            return str_or_none(target.get("id"))
     return None
 
 
@@ -73,17 +66,17 @@ def _published(event: dict[str, Any]) -> datetime | None:
 def _is_missed(event: dict[str, Any]) -> bool:
     if event.get("type") != UNLOCK_LOG_TYPE or event.get("result") != "BLOCKED":
         return False
-    key = _str_or_none(event.get("log_key")) or ""
-    message = (_str_or_none(event.get("display_message")) or "").lower()
+    key = str_or_none(event.get("log_key")) or ""
+    message = (str_or_none(event.get("display_message")) or "").lower()
     return key.startswith(MISSED_LOG_KEY) or "missed" in message
 
 
 def parse_ring_log(hit: object) -> LogRing | LogMissedCall | None:
     """Turn one log hit into a Ring or missed call; ``None`` for anything else."""
-    if not isinstance(hit, dict) or (log_id := _str_or_none(hit.get("_id"))) is None:
+    if not isinstance(hit, dict) or (log_id := str_or_none(hit.get("_id"))) is None:
         return None
-    source = _mapping(hit.get("_source"))
-    event = _mapping(source.get("event"))
+    source = mapping(hit.get("_source"))
+    event = mapping(source.get("event"))
     targets = source.get("target")
     intercom_id = _target_id(targets, "UA-G3-Intercom")
     door_id = _target_id(targets, "door")
