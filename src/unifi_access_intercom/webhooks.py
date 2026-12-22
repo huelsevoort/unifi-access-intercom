@@ -18,17 +18,14 @@ import hmac
 import json
 import time
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from .directory import strip_order_prefix
 from .exceptions import WebhookSignatureError
 from .firmware import parse_firmware
 from .parse import mapping, str_or_none
-from .times import from_seconds
-
-if TYPE_CHECKING:
-    from datetime import datetime
 
 INCOMING = "access.doorbell.incoming"
 COMPLETED = "access.doorbell.completed"
@@ -36,6 +33,7 @@ DOOR_UNLOCK = "access.door.unlock"
 RING_WEBHOOK_EVENTS: tuple[str, ...] = (INCOMING, COMPLETED, DOOR_UNLOCK)
 SIGNATURE_HEADER = "Signature"
 DEFAULT_TOLERANCE = 300
+_TIMESTAMP_DIGITS = 12
 
 _ANSWERED = 400
 _MISSED = 105
@@ -80,16 +78,20 @@ def _signed_at(
     candidates: list[str] = []
     for part in (header or "").split(","):
         key, _, value = part.strip().partition("=")
-        # isdigit() alone lets "²" through, which int() then rejects.
-        if key == "t" and value.isascii() and value.isdigit():
+        # int() rejects what isdigit() alone lets through ("²") and huge numbers.
+        if (
+            key == "t"
+            and value.isascii()
+            and value.isdigit()
+            and len(value) <= _TIMESTAMP_DIGITS
+        ):
             timestamp = int(value)
         elif key == "v1" and value:
             candidates.append(value)
     if timestamp is None or not candidates:
         msg = "no signature"
         raise WebhookSignatureError(msg)
-    sent_at = from_seconds(timestamp)
-    if sent_at is None or abs(now - timestamp) > tolerance:
+    if abs(now - timestamp) > tolerance:
         msg = "signed at another time"
         raise WebhookSignatureError(msg)
     expected = hmac.new(
@@ -102,7 +104,7 @@ def _signed_at(
     ):
         msg = "wrong signature"
         raise WebhookSignatureError(msg)
-    return sent_at
+    return datetime.fromtimestamp(timestamp, UTC)
 
 
 @dataclass(frozen=True, slots=True)

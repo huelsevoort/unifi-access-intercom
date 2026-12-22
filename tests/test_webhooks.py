@@ -139,6 +139,7 @@ def test_signed_delivery_tells_when_it_was_sent() -> None:
         "t=1000,v1=\u00e9",
         "t=1000,v1=\udce9",
         "t=99999999999999999999,v1=00",
+        "t=" + "9" * 5000 + ",v1=00",
     ],
 )
 def test_signature_malformed(header: str | None) -> None:
