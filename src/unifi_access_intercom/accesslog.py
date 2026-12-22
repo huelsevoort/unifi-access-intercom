@@ -74,10 +74,12 @@ class AccessLogEntry:
 
     ``actor_name`` is a person's name for users and visitors: keep it out of
     anything shared. ``credential_provider`` is the raw value behind
-    ``method``, for providers not mapped yet.
+    ``method``, for providers not mapped yet. ``log_id`` is ``None`` for an
+    entry from the event stream: the controller leaves it empty there, only the
+    system log has it.
     """
 
-    log_id: str
+    log_id: str | None
     door_id: str | None
     method: AccessMethod
     result: AccessResult
@@ -106,7 +108,7 @@ def _method(provider: str | None, actor_type: str | None) -> AccessMethod:
 
 def parse_access_log(hit: object) -> AccessLogEntry | None:
     """Turn a log hit into an access entry; ``None`` for anything else."""
-    if not isinstance(hit, dict) or (log_id := str_or_none(hit.get("_id"))) is None:
+    if not isinstance(hit, dict):
         return None
     source = mapping(hit.get("_source"))
     event = mapping(source.get("event"))
@@ -127,7 +129,7 @@ def parse_access_log(hit: object) -> AccessLogEntry | None:
         elif target.get("type") == "activities_resource":
             capture_id = capture_id or str_or_none(target.get("id"))
     return AccessLogEntry(
-        log_id=log_id,
+        log_id=str_or_none(hit.get("_id")),
         door_id=door_id,
         method=_method(provider, actor_type),
         result=_RESULTS.get((result or "").upper(), AccessResult.UNKNOWN),
