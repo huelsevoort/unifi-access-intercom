@@ -16,31 +16,37 @@ from unifi_access_intercom import (
 from .conftest import FIXTURES
 
 DOOR = "door000000000000000947d"
-FRAMES = {
-    json.loads(line)["data"]["_id"]: line
-    for line in (FIXTURES / "ws_access_logs.jsonl").read_text().splitlines()
-}
+# The controller leaves the entry's id empty in these frames.
+FRAMES = dict(
+    zip(
+        ("viewer", "app", "pin", "touch", "missed"),
+        (FIXTURES / "ws_access_logs.jsonl").read_text().splitlines(),
+        strict=True,
+    )
+)
 
 
-def frame(log_id: str) -> LogAdded:
-    event = parse_event(FRAMES[log_id])
+def frame(name: str) -> LogAdded:
+    event = parse_event(FRAMES[name])
     assert isinstance(event, LogAdded)
     return event
 
 
 @pytest.mark.parametrize(
-    ("log_id", "method", "actor_type"),
+    ("name", "method", "actor_type"),
     [
-        ("log-viewer", AccessMethod.VIEWER, "intercom"),
-        ("log-app", AccessMethod.APP, "user"),
-        ("log-pin", AccessMethod.PIN, "visitor"),
-        ("log-touch", AccessMethod.TOUCH_PASS, "user"),
+        ("viewer", AccessMethod.VIEWER, "intercom"),
+        ("app", AccessMethod.APP, "user"),
+        ("pin", AccessMethod.PIN, "visitor"),
+        ("touch", AccessMethod.TOUCH_PASS, "user"),
     ],
 )
-def test_recorded_unlocks(log_id: str, method: AccessMethod, actor_type: str) -> None:
-    access = frame(log_id).access
+def test_recorded_unlocks(name: str, method: AccessMethod, actor_type: str) -> None:
+    event = frame(name)
+    access = event.access
     assert access is not None
-    assert access.log_id == log_id
+    assert access.log_id is None
+    assert not event.maybe_missed_ring
     assert access.door_id == DOOR
     assert access.method is method
     assert access.result is AccessResult.GRANTED
@@ -48,19 +54,19 @@ def test_recorded_unlocks(log_id: str, method: AccessMethod, actor_type: str) ->
 
 
 def test_capture_and_published() -> None:
-    pin = frame("log-pin").access
+    pin = frame("pin").access
     assert pin is not None
     assert pin.capture_id == "capture0000000000000002"
     assert pin.credential_provider == "PIN_CODE"
     assert pin.actor_name == "Guest One"
-    viewer = frame("log-viewer").access
+    viewer = frame("viewer").access
     assert viewer is not None
     assert viewer.published is not None
     assert viewer.capture_id is None
 
 
 def test_missed_ring_is_not_access() -> None:
-    event = frame("log-missed")
+    event = frame("missed")
     assert event.log_type == "access.door.unlock"
     assert event.access is None
 
@@ -106,11 +112,18 @@ def test_method_mapping(
         None,
         {},
         {"_id": "x", "_source": {"event": {"type": "access.remotecall.request"}}},
-        {"_source": {"event": {"type": "access.door.unlock"}}},
+        {"_source": {"event": {"type": "access.device.upgrade"}}},
     ],
 )
 def test_not_access(hit: Any) -> None:
     assert parse_access_log(hit) is None
+
+
+def test_system_log_entry_has_its_id() -> None:
+    hit = {"_id": "l1", "_source": {"event": {"type": "access.door.unlock"}}}
+    access = parse_access_log(hit)
+    assert access is not None
+    assert access.log_id == "l1"
 
 
 def test_odd_fields() -> None:

@@ -72,9 +72,10 @@ def test_lock_rule_state_changes_with_the_rule() -> None:
     ("log_type", "log_id", "expected"),
     [
         ("access.door.unlock", "1", False),
-        # Not readable as an access attempt: worth a look.
-        ("access.door.unlock", None, True),
-        ("access.device.upgrade", None, False),
+        # An opening, as the controller sends it.
+        ("access.door.unlock", "", False),
+        ("access.door.unlock", None, False),
+        ("access.device.upgrade", "", False),
     ],
 )
 def test_maybe_missed_ring(
